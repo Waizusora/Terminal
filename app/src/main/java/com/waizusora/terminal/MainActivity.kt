@@ -43,8 +43,7 @@ private class TerminalSession(
 ) {
     val title: String get() = "Terminal $id"
     val hostOutput = StringBuilder()
-    var ctrlModifier = false
-    var altModifier = false
+    val inputEncoder = TerminalInputEncoder()
     @Volatile var closed = false
 }
 
@@ -322,19 +321,7 @@ class MainActivity : Activity() {
     private fun sendInputText(value: String) {
         if (value.isEmpty()) return
         val session = sessions.firstOrNull { it.id == activeSessionId } ?: return
-        val transformed = buildString {
-            value.forEach { character ->
-                if (session.ctrlModifier && character.code in 0x40..0x7A) {
-                    append((character.uppercaseChar().code and 0x1F).toChar())
-                } else {
-                    append(character)
-                }
-            }
-        }
-        val payload = (if (session.altModifier) "\u001b" else "") + transformed
-        session.pty.write(payload)
-        session.ctrlModifier = false
-        session.altModifier = false
+        session.inputEncoder.encodeText(value).let(session.pty::write)
     }
 
     private fun submitCommand(command: String) {
@@ -360,38 +347,8 @@ class MainActivity : Activity() {
             return
         }
         val session = sessions.firstOrNull { it.id == activeSessionId } ?: return
-        if (key == "CTRL") {
-            session.ctrlModifier = !session.ctrlModifier
-            return
-        }
-        if (key == "ALT") {
-            session.altModifier = !session.altModifier
-            return
-        }
-
-        // xterm modifier parameter: 1 + Alt(2) + Ctrl(4).
-        // This preserves modifier semantics for navigation keys instead of
-        // silently discarding Ctrl when an arrow key is pressed.
-        val modifier = 1 + (if (session.altModifier) 2 else 0) +
-            (if (session.ctrlModifier) 4 else 0)
-        val sequence = when (key) {
-            "ESC" -> "\u001b"
-            "TAB" -> if (session.ctrlModifier || session.altModifier) {
-                "\u001b[1;${modifier}Z"
-            } else "\t"
-            "↑" -> if (modifier == 1) "\u001b[A" else "\u001b[1;${modifier}A"
-            "↓" -> if (modifier == 1) "\u001b[B" else "\u001b[1;${modifier}B"
-            "→" -> if (modifier == 1) "\u001b[C" else "\u001b[1;${modifier}C"
-            "←" -> if (modifier == 1) "\u001b[D" else "\u001b[1;${modifier}D"
-            "HOME" -> if (modifier == 1) "\u001b[H" else "\u001b[1;${modifier}H"
-            "END" -> if (modifier == 1) "\u001b[F" else "\u001b[1;${modifier}F"
-            "PGUP" -> if (modifier == 1) "\u001b[5~" else "\u001b[5;${modifier}~"
-            "PGDN" -> if (modifier == 1) "\u001b[6~" else "\u001b[6;${modifier}~"
-            else -> key
-        }
+        val sequence = session.inputEncoder.encodeKey(key) ?: return
         session.pty.write(sequence)
-        session.altModifier = false
-        session.ctrlModifier = false
     }
 
     private fun renderActiveSession() {
