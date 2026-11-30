@@ -165,25 +165,21 @@ class MainActivity : Activity() {
                         forwardedInput = true
                     }
                 } else {
-                    var common = 0
-                    val limit = minOf(previous.length, current.length)
-                    while (common < limit && previous[common] == current[common]) common++
-                    if (common > 0 && common < previous.length &&
-                        common < current.length &&
-                        Character.isLowSurrogate(previous[common]) &&
-                        Character.isHighSurrogate(previous[common - 1])) common--
-                    val removed = previous.substring(common)
-                    val inserted = current.substring(common)
-                    if (removed.isNotEmpty()) {
-                        if (current.length == common) {
-                            val count = removed.codePointCount(0, removed.length)
-                            repeat(count) { sendRawInput("\u007f") }
-                        } else {
-                            sendRawInput("\u0015")
-                            sendInputText(current)
+                    val editEndsAtInputEnd = start == previous.length ||
+                        start + before == previous.length
+                    if (!editEndsAtInputEnd) {
+                        sendRawInput("\u0015")
+                        sendInputText(current)
+                    } else {
+                        if (before > 0) {
+                            val removed = previous.substring(start, start + before)
+                            repeat(removed.codePointCount(0, removed.length)) {
+                                sendRawInput("\u007f")
+                            }
                         }
-                    } else if (inserted.isNotEmpty()) {
-                        sendInputText(inserted)
+                        if (count > 0) {
+                            sendInputText(current.substring(start, start + count))
+                        }
                     }
                 }
                 lastInputText = current
