@@ -2,6 +2,7 @@
 
 #include <cerrno>
 #include <cstdlib>
+#include <stdlib.h>
 #include <cstring>
 #include <fcntl.h>
 #include <signal.h>
@@ -103,7 +104,7 @@ Java_com_waizusora_terminal_NativeBridge_nativeStart(
         setenv("HOME", home.c_str(), 1);
         setenv("PREFIX", root.c_str(), 1);
         setenv("TMPDIR", (root + "/tmp").c_str(), 1);
-        setenv("TERM", "xterm-256color", 1);
+        setenv("TERM", "dumb", 1);
         setenv("LANG", "C.UTF-8", 1);
         setenv("PATH", (root + "/bin:" + root + "/usr/bin:/system/bin:/system/xbin").c_str(), 1);
         chdir(home.c_str());
@@ -189,7 +190,22 @@ Java_com_waizusora_terminal_NativeBridge_nativeClose(JNIEnv*, jobject, jint fd) 
     close(fd);
     if (child > 0) {
         kill(-child, SIGHUP);
+        kill(child, SIGHUP);
         int status = 0;
-        while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+        bool exited = false;
+        for (int attempt = 0; attempt < 50; ++attempt) {
+            const pid_t result = waitpid(child, &status, WNOHANG);
+            if (result == child || (result < 0 && errno == ECHILD)) {
+                exited = true;
+                break;
+            }
+            if (result < 0 && errno != EINTR) break;
+            usleep(10000);
+        }
+        if (!exited) {
+            kill(-child, SIGKILL);
+            kill(child, SIGKILL);
+            while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+        }
     }
 }
