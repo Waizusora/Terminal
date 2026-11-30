@@ -8,7 +8,8 @@ class PackageDependencyResolver(private val packagesRoot: File) {
         val id: String,
         val version: String,
         val dependencies: Set<String>,
-        val conflicts: Set<String>
+        val conflicts: Set<String>,
+        val versionConstraints: Map<String, String>
     )
 
     fun resolveInstallOrder(packageId: String): List<PackageMetadata> {
@@ -31,6 +32,15 @@ class PackageDependencyResolver(private val packagesRoot: File) {
         }
 
         visit(packageId)
+        ordered.values.forEach { metadata ->
+            metadata.versionConstraints.forEach { (dependencyId, constraint) ->
+                val dependency = installed[dependencyId]
+                    ?: throw IllegalArgumentException("Missing package dependency: $dependencyId")
+                require(SemanticVersionConstraint.matches(dependency.version, constraint)) {
+                    "Package ${metadata.id} requires ${dependency.id} $constraint, but ${dependency.version} is installed"
+                }
+            }
+        }
         val selectedIds = ordered.keys
         ordered.values.forEach { metadata ->
             val conflicting = metadata.conflicts.intersect(installed.keys)
@@ -61,23 +71,38 @@ class PackageDependencyResolver(private val packagesRoot: File) {
         packagesRoot.listFiles()?.filter { it.isDirectory }?.forEach { directory ->
             val marker = File(directory, ".terminal-package")
             if (!marker.isFile) return@forEach
-            val values = marker.readLines().filter { it.isNotBlank() }
-                .associate { line ->
-                    val separator = line.indexOf('=')
-                    require(separator > 0) { "Invalid package metadata in ${directory.name}" }
-                    line.substring(0, separator).trim() to line.substring(separator + 1).trim()
+            val values = LinkedHashMap<String, String>()
+            marker.readLines().filter { it.isNotBlank() }.forEach { line ->
+                val separator = line.indexOf('=')
+                require(separator > 0) { "Invalid package metadata in ${directory.name}" }
+                val key = line.substring(0, separator).trim()
+                require(key.isNotEmpty() && values.put(key, line.substring(separator + 1).trim()) == null) {
+                    "Duplicate package metadata key '$key' in ${directory.name}"
                 }
+            }
             val id = values["id"] ?: throw IllegalArgumentException("Package metadata has no id: ${directory.name}")
             validateId(id)
             require(id == directory.name) { "Package metadata id does not match directory: ${directory.name}" }
             val dependencies = parseIds(values["depends"].orEmpty(), id, "dependency")
             val conflicts = parseIds(values["conflicts"].orEmpty(), id, "conflict")
             require(id !in dependencies && id !in conflicts) { "Package cannot depend on or conflict with itself: $id" }
+            val version = values["version"]?.takeIf { it.isNotBlank() } ?: "0.1.0"
+            SemanticVersionConstraint.validateVersion(version)
+            val constraints = values.filterKeys { it.startsWith("requires.") }
+                .mapKeys { it.key.removePrefix("requires.") }
+            constraints.forEach { (dependencyId, constraint) ->
+                validateId(dependencyId)
+                require(dependencyId in dependencies) {
+                    "Version constraint references undeclared dependency '$dependencyId' in $id"
+                }
+                SemanticVersionConstraint.validateConstraint(constraint)
+            }
             val metadata = PackageMetadata(
                 id = id,
-                version = values["version"]?.takeIf { it.isNotBlank() } ?: "0.1.0",
+                version = version,
                 dependencies = dependencies,
-                conflicts = conflicts
+                conflicts = conflicts,
+                versionConstraints = constraints
             )
             require(result.put(id, metadata) == null) { "Duplicate installed package id: $id" }
         }
