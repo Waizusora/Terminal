@@ -69,15 +69,15 @@ internal class TerminalInputEncoder {
         val modifier = 1 + (if (alt) 2 else 0) + (if (ctrl) 4 else 0)
         return when (key) {
             "ESC" -> "\u001b"
-            "TAB" -> if (modified) "\u001b[1;\${modifier}Z" else "\t"
-            "UP" -> if (modified) "\u001b[1;\${modifier}A" else "\u001b[A"
-            "DOWN" -> if (modified) "\u001b[1;\${modifier}B" else "\u001b[B"
-            "RIGHT" -> if (modified) "\u001b[1;\${modifier}C" else "\u001b[C"
-            "LEFT" -> if (modified) "\u001b[1;\${modifier}D" else "\u001b[D"
-            "HOME" -> if (modified) "\u001b[1;\${modifier}H" else "\u001b[H"
-            "END" -> if (modified) "\u001b[1;\${modifier}F" else "\u001b[F"
-            "PGUP" -> if (modified) "\u001b[5;\${modifier}~" else "\u001b[5~"
-            "PGDN" -> if (modified) "\u001b[6;\${modifier}~" else "\u001b[6~"
+            "TAB" -> if (modified) "\u001b[1;${modifier}Z" else "\t"
+            "UP" -> if (modified) "\u001b[1;${modifier}A" else "\u001b[A"
+            "DOWN" -> if (modified) "\u001b[1;${modifier}B" else "\u001b[B"
+            "RIGHT" -> if (modified) "\u001b[1;${modifier}C" else "\u001b[C"
+            "LEFT" -> if (modified) "\u001b[1;${modifier}D" else "\u001b[D"
+            "HOME" -> if (modified) "\u001b[1;${modifier}H" else "\u001b[H"
+            "END" -> if (modified) "\u001b[1;${modifier}F" else "\u001b[F"
+            "PGUP" -> if (modified) "\u001b[5;${modifier}~" else "\u001b[5~"
+            "PGDN" -> if (modified) "\u001b[6;${modifier}~" else "\u001b[6~"
             else -> null
         }
     }
