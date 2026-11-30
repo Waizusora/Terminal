@@ -28,6 +28,11 @@ class TaCommandServiceTest {
             assertTrue(info.contains("Package: demo"))
             assertTrue(info.contains("Version: 1.2.3"))
 
+            assertTrue(router.execute("ta activate demo").orEmpty().contains("Activated demo"))
+            assertTrue(Files.isSymbolicLink(File(root, "bin/demo").toPath()))
+            assertTrue(router.execute("ta deactivate demo").orEmpty().contains("Deactivated demo"))
+            assertTrue(!Files.exists(File(root, "bin/demo").toPath()))
+
             assertTrue(router.execute("ta remove demo").orEmpty().contains("Removed demo"))
             assertTrue(manager.listInstalled().isEmpty())
         } finally {
