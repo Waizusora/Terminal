@@ -20,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.BaseInputConnection
 
 private object OneDark {
     const val background = 0xFF282C34.toInt()
@@ -42,6 +43,8 @@ private class TerminalSession(
 ) {
     val title: String get() = "Terminal $id"
     val hostOutput = StringBuilder()
+    var ctrlModifier = false
+    var altModifier = false
     @Volatile var closed = false
 }
 
@@ -59,8 +62,6 @@ class MainActivity : Activity() {
     private var lastInputText = ""
     private var forwardedInput = false
     private var suppressInputWatcher = false
-    private var ctrlModifier = false
-    private var altModifier = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -152,40 +153,19 @@ class MainActivity : Activity() {
         commandInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
 
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+
+            override fun afterTextChanged(s: Editable?) {
                 val current = s?.toString().orEmpty()
                 if (suppressInputWatcher) {
                     lastInputText = current
                     return
                 }
-                val previous = lastInputText
-                if (!forwardedInput) {
-                    if (!isHostCommandCandidate(current)) {
-                        sendInputText(current)
-                        forwardedInput = true
-                    }
-                } else {
-                    val editEndsAtInputEnd = start == previous.length ||
-                        start + before == previous.length
-                    if (!editEndsAtInputEnd) {
-                        sendRawInput("\u0015")
-                        sendInputText(current)
-                    } else {
-                        if (before > 0) {
-                            val removed = previous.substring(start, start + before)
-                            repeat(removed.codePointCount(0, removed.length)) {
-                                sendRawInput("\u007f")
-                            }
-                        }
-                        if (count > 0) {
-                            sendInputText(current.substring(start, start + count))
-                        }
-                    }
-                }
-                lastInputText = current
+                // Do not forward provisional text while an Android IME is composing.
+                if (s != null && BaseInputConnection.getComposingSpanStart(s) >= 0 &&
+                    BaseInputConnection.getComposingSpanEnd(s) >= 0) return
+                forwardCommittedInput(current)
             }
-
-            override fun afterTextChanged(s: Editable?) = Unit
         })
         content.addView(commandInput, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -278,6 +258,50 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun forwardCommittedInput(current: String) {
+        val previous = lastInputText
+        if (!forwardedInput) {
+            if (!isHostCommandCandidate(current)) {
+                sendInputText(current)
+                forwardedInput = true
+            }
+            lastInputText = current
+            return
+        }
+        if (current == previous) return
+
+        var prefix = 0
+        val limit = minOf(previous.length, current.length)
+        while (prefix < limit && previous[prefix] == current[prefix]) prefix++
+        if (prefix > 0 && prefix < previous.length &&
+            Character.isLowSurrogate(previous[prefix]) &&
+            Character.isHighSurrogate(previous[prefix - 1])) prefix--
+
+        var suffix = 0
+        while (suffix < previous.length - prefix &&
+            suffix < current.length - prefix &&
+            previous[previous.length - 1 - suffix] == current[current.length - 1 - suffix]) suffix++
+
+        if (suffix > 0) {
+            sendRawInput("\u0015")
+            sendInputText(current)
+        } else {
+            val removed = previous.substring(prefix)
+            repeat(removed.codePointCount(0, removed.length)) { sendRawInput("\u007f") }
+            if (prefix < current.length) sendInputText(current.substring(prefix))
+        }
+        lastInputText = current
+    }
+
+    private fun resetInputBuffer() {
+        if (!::commandInput.isInitialized) return
+        suppressInputWatcher = true
+        commandInput.text?.clear()
+        suppressInputWatcher = false
+        lastInputText = ""
+        forwardedInput = false
+    }
+
     private fun isHostCommandCandidate(value: String): Boolean {
         val commands = listOf("ta", "terminal-permit", "open-source")
         return commands.any { value.isEmpty() || it.startsWith(value) ||
@@ -296,19 +320,20 @@ class MainActivity : Activity() {
 
     private fun sendInputText(value: String) {
         if (value.isEmpty()) return
+        val session = sessions.firstOrNull { it.id == activeSessionId } ?: return
         val transformed = buildString {
             value.forEach { character ->
-                if (ctrlModifier && character.code in 0x40..0x7A) {
+                if (session.ctrlModifier && character.code in 0x40..0x7A) {
                     append((character.uppercaseChar().code and 0x1F).toChar())
                 } else {
                     append(character)
                 }
             }
         }
-        val payload = (if (altModifier) "\u001b" else "") + transformed
-        sendRawInput(payload)
-        ctrlModifier = false
-        altModifier = false
+        val payload = (if (session.altModifier) "\u001b" else "") + transformed
+        session.pty.write(payload)
+        session.ctrlModifier = false
+        session.altModifier = false
     }
 
     private fun submitCommand(command: String) {
@@ -333,23 +358,24 @@ class MainActivity : Activity() {
             commandInput.requestFocus()
             return
         }
+        val session = sessions.firstOrNull { it.id == activeSessionId } ?: return
         if (key == "CTRL") {
-            ctrlModifier = !ctrlModifier
+            session.ctrlModifier = !session.ctrlModifier
             return
         }
         if (key == "ALT") {
-            altModifier = !altModifier
+            session.altModifier = !session.altModifier
             return
         }
 
         // xterm modifier parameter: 1 + Alt(2) + Ctrl(4).
         // This preserves modifier semantics for navigation keys instead of
         // silently discarding Ctrl when an arrow key is pressed.
-        val modifier = 1 + (if (altModifier) 2 else 0) +
-            (if (ctrlModifier) 4 else 0)
+        val modifier = 1 + (if (session.altModifier) 2 else 0) +
+            (if (session.ctrlModifier) 4 else 0)
         val sequence = when (key) {
             "ESC" -> "\u001b"
-            "TAB" -> if (ctrlModifier || altModifier) {
+            "TAB" -> if (session.ctrlModifier || session.altModifier) {
                 "\u001b[1;${modifier}Z"
             } else "\t"
             "↑" -> if (modifier == 1) "\u001b[A" else "\u001b[1;${modifier}A"
@@ -362,9 +388,9 @@ class MainActivity : Activity() {
             "PGDN" -> if (modifier == 1) "\u001b[6~" else "\u001b[6;${modifier}~"
             else -> key
         }
-        sendRawInput(sequence)
-        altModifier = false
-        ctrlModifier = false
+        session.pty.write(sequence)
+        session.altModifier = false
+        session.ctrlModifier = false
     }
 
     private fun renderActiveSession() {
@@ -389,6 +415,7 @@ class MainActivity : Activity() {
 
     private fun selectSession(id: Int) {
         if (sessions.any { it.id == id }) activeSessionId = id
+        resetInputBuffer()
         refreshDrawer()
         resizeActiveSession()
         renderActiveSession()
@@ -406,6 +433,7 @@ class MainActivity : Activity() {
             return
         } else if (activeSessionId == id) {
             activeSessionId = sessions.first().id
+            resetInputBuffer()
         }
         refreshDrawer()
         renderActiveSession()
