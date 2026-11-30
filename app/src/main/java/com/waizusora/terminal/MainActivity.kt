@@ -93,7 +93,7 @@ class MainActivity : Activity() {
             (event.isCtrlPressed || event.isAltPressed)) {
             val unicode = event.unicodeChar
             // Dead-key events are left to Android's input method composition.
-            if (unicode > 0 && unicode and KeyCharacterMap.COMBINING_ACCENT == 0) {
+            if (unicode > 0 && (unicode and KeyCharacterMap.COMBINING_ACCENT) == 0) {
                 val text = String(Character.toChars(unicode))
                 session.inputEncoder.encodePhysicalText(
                     text, event.isCtrlPressed, event.isAltPressed
