@@ -1,0 +1,120 @@
+package com.waizusora.terminal
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.view.View
+import kotlin.math.max
+
+/** Draws the libvterm cell grid directly on an Android Canvas. */
+class TerminalScreenView(context: Context) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFABB2BF.toInt()
+        textSize = 14f * density
+        typeface = Typeface.MONOSPACE
+    }
+    private val fillPaint = Paint().apply { style = Paint.Style.FILL }
+    private val linePaint = Paint().apply { style = Paint.Style.STROKE; strokeWidth = max(1f, density) }
+    private var screen = IntArray(0)
+    private var gridRows = 24
+    private var gridColumns = 80
+    private var notifiedRows = 0
+    private var notifiedColumns = 0
+    var onGridChanged: ((rows: Int, columns: Int) -> Unit)? = null
+
+    fun setCells(cells: IntArray) {
+        screen = cells
+        if (cells.size >= 6) {
+            gridRows = cells[0].coerceIn(1, 500)
+            gridColumns = cells[1].coerceIn(1, 500)
+        }
+        invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val metrics = textPaint.fontMetrics
+        val cellWidth = max(1f, textPaint.measureText("M"))
+        val lineHeight = max(1f, metrics.descent - metrics.ascent)
+        val availableWidth = max(1, width - paddingLeft - paddingRight)
+        val columns = (availableWidth / cellWidth).toInt().coerceIn(1, 500)
+        val rows = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            gridRows
+        } else {
+            max(1, (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom) / lineHeight.toInt().coerceAtLeast(1))
+        }.coerceIn(1, 500)
+        val desiredHeight = (rows * lineHeight).toInt() + paddingTop + paddingBottom
+        setMeasuredDimension(width, resolveSize(desiredHeight, heightMeasureSpec))
+        if (columns != notifiedColumns || rows != notifiedRows) {
+            notifiedColumns = columns
+            notifiedRows = rows
+            post { onGridChanged?.invoke(rows, columns) }
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        canvas.drawColor(0xFF282C34.toInt())
+        if (screen.size < 6) return
+        val rows = screen[0].coerceIn(1, 500)
+        val columns = screen[1].coerceIn(1, 500)
+        if (screen.size < 6 + rows * columns * 5) return
+        val cellWidth = max(1f, textPaint.measureText("M"))
+        val metrics = textPaint.fontMetrics
+        val lineHeight = max(1f, metrics.descent - metrics.ascent)
+        val left = paddingLeft.toFloat()
+        val top = paddingTop.toFloat()
+        val baselineOffset = -metrics.ascent
+        val savedTypeface = textPaint.typeface
+        val savedSize = textPaint.textSize
+
+        for (row in 0 until rows) {
+            val y = top + row * lineHeight
+            for (column in 0 until columns) {
+                val offset = 6 + (row * columns + column) * 5
+                val codepoint = screen[offset]
+                val foreground = screen[offset + 1]
+                val background = screen[offset + 2]
+                val attributes = screen[offset + 3]
+                val width = screen[offset + 4]
+                val x = left + column * cellWidth
+                fillPaint.color = background
+                canvas.drawRect(x, y, x + cellWidth * max(1, width), y + lineHeight, fillPaint)
+                if (width <= 0 || codepoint == 0 || codepoint == 32) continue
+                textPaint.color = foreground
+                textPaint.typeface = if ((attributes and 1) != 0)
+                    Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                else Typeface.MONOSPACE
+                if ((attributes and 2) != 0) {
+                    textPaint.typeface = Typeface.create(textPaint.typeface, Typeface.ITALIC)
+                }
+                val glyph = String(Character.toChars(codepoint))
+                canvas.drawText(glyph, x, y + baselineOffset, textPaint)
+                if ((attributes and 4) != 0) {
+                    linePaint.color = foreground
+                    canvas.drawLine(x, y + lineHeight - max(1f, density), x + cellWidth * max(1, width),
+                        y + lineHeight - max(1f, density), linePaint)
+                }
+                if ((attributes and 8) != 0) {
+                    linePaint.color = foreground
+                    canvas.drawLine(x, y + lineHeight * 0.55f, x + cellWidth * max(1, width),
+                        y + lineHeight * 0.55f, linePaint)
+                }
+            }
+        }
+
+        val cursorRow = screen[2]
+        val cursorColumn = screen[3]
+        val cursorVisible = screen[4] != 0
+        if (cursorVisible && cursorRow in 0 until rows && cursorColumn in 0 until columns) {
+            val x = left + cursorColumn * cellWidth
+            val y = top + cursorRow * lineHeight
+            linePaint.color = 0xFF61AFEF.toInt()
+            canvas.drawRect(x, y, x + cellWidth, y + lineHeight, linePaint)
+        }
+        textPaint.typeface = savedTypeface
+        textPaint.textSize = savedSize
+    }
+}
