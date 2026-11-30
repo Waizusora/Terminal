@@ -81,6 +81,98 @@ class UserspaceRuntimeManager(private val filesRoot: File) {
         }
     }
 
+    /** Installs a validated format-1 .ta archive. */
+    fun installTa(archive: InputStream, expectedArchitecture: String): InstalledPackage {
+        check(packagesRoot.exists() || packagesRoot.mkdirs()) { "Cannot create package directory" }
+        check(stagingRoot.exists() || stagingRoot.mkdirs()) { "Cannot create staging directory" }
+
+        val staging = File(stagingRoot, "ta-" + System.nanoTime())
+        check(staging.mkdir()) { "Cannot create package staging directory" }
+        var promoted = false
+        try {
+            val result = TaArchiveReader.extract(archive, staging, expectedArchitecture)
+            val metadata = result.metadata
+            val installed = listInstalled().associateBy { it.id }
+
+            metadata.dependencies.forEach { dependencyId ->
+                require(dependencyId in installed) {
+                    "Missing package dependency: $dependencyId"
+                }
+                PackageDependencyResolver(packagesRoot).resolveInstallOrder(dependencyId)
+                val dependencyMarker = File(installed.getValue(dependencyId).directory, ".terminal-package")
+                val dependencyVersion = dependencyMarker.readLines()
+                    .firstOrNull { it.startsWith("version=") }
+                    ?.substringAfter('=') ?: "0.1.0"
+                val constraint = metadata.dependencyConstraints[dependencyId]
+                if (constraint != null) {
+                    require(SemanticVersionConstraint.matches(dependencyVersion, constraint)) {
+                        "Package ${metadata.id} requires $dependencyId $constraint, but $dependencyVersion is installed"
+                    }
+                }
+            }
+
+            val installedIds = installed.keys
+            val conflicts = metadata.conflicts.intersect(installedIds)
+            require(conflicts.isEmpty()) {
+                "Package ${metadata.id} conflicts with installed package(s): ${conflicts.sorted().joinToString()}"
+            }
+            val reverseConflicts = installed.values.filter { packageInfo ->
+                val marker = File(packageInfo.directory, ".terminal-package")
+                marker.readLines().any { line ->
+                    line.startsWith("conflicts=") &&
+                        metadata.id in line.substringAfter('=').split(',').map(String::trim)
+                }
+            }.map { it.id }
+            require(reverseConflicts.isEmpty()) {
+                "Installed package(s) conflict with ${metadata.id}: ${reverseConflicts.sorted().joinToString()}"
+            }
+
+            File(staging, ".terminal-package").writeText(
+                buildString {
+                    append("id=").append(metadata.id).append('\n')
+                    append("version=").append(metadata.version).append('\n')
+                    append("depends=").append(metadata.dependencies.sorted().joinToString(",")).append('\n')
+                    append("conflicts=").append(metadata.conflicts.sorted().joinToString(",")).append('\n')
+                    metadata.dependencyConstraints.toSortedMap().forEach { (dependencyId, constraint) ->
+                        append("requires.").append(dependencyId).append('=').append(constraint).append('\n')
+                    }
+                    append("arch=").append(metadata.architecture).append('\n')
+                    append("license=").append(metadata.license).append('\n')
+                    append("files=").append(result.fileCount).append('\n')
+                    append("format=2\n")
+                },
+                Charsets.UTF_8
+            )
+
+            val id = metadata.id
+            val target = File(packagesRoot, id)
+            if (target.exists()) {
+                val activationRoot = File(filesRoot, "var/lib/terminal/activation")
+                val activeDependents = PackageDependencyResolver(packagesRoot)
+                    .dependentsOf(id)
+                    .filter { File(activationRoot, "$it.links").isFile }
+                require(!File(activationRoot, "$id.links").isFile && activeDependents.isEmpty()) {
+                    "Cannot replace active package $id; deactivate it and active dependent package(s) first: " +
+                        activeDependents.joinToString().ifEmpty { "package is active" }
+                }
+            }
+
+            val backup = File(stagingRoot, id + "-backup-" + System.nanoTime())
+            if (target.exists()) move(target, backup)
+            try {
+                move(staging, target)
+                promoted = true
+                backup.deleteRecursively()
+            } catch (failure: Throwable) {
+                if (backup.exists() && !target.exists()) move(backup, target)
+                throw failure
+            }
+            return InstalledPackage(id, target, result.fileCount)
+        } finally {
+            if (!promoted) staging.deleteRecursively()
+        }
+    }
+
     fun listInstalled(): List<InstalledPackage> {
         if (!packagesRoot.isDirectory) return emptyList()
         return packagesRoot.listFiles()
