@@ -84,12 +84,9 @@ class TerminalScreenView(context: Context) : View(context) {
                 canvas.drawRect(x, y, x + cellWidth * max(1, width), y + lineHeight, fillPaint)
                 if (width <= 0 || codepoint == 0 || codepoint == 32) continue
                 textPaint.color = foreground
-                textPaint.typeface = if ((attributes and 1) != 0)
-                    Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                else Typeface.MONOSPACE
-                if ((attributes and 2) != 0) {
-                    textPaint.typeface = Typeface.create(textPaint.typeface, Typeface.ITALIC)
-                }
+                val style = (if ((attributes and 1) != 0) Typeface.BOLD else Typeface.NORMAL) or
+                    (if ((attributes and 2) != 0) Typeface.ITALIC else Typeface.NORMAL)
+                textPaint.typeface = Typeface.create(Typeface.MONOSPACE, style)
                 val glyph = String(Character.toChars(codepoint))
                 canvas.drawText(glyph, x, y + baselineOffset, textPaint)
                 if ((attributes and 4) != 0) {
