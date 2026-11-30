@@ -24,6 +24,8 @@ class TerminalScreenView(context: Context) : View(context) {
     private var notifiedColumns = 0
     var onGridChanged: ((rows: Int, columns: Int) -> Unit)? = null
 
+    fun currentGrid(): Pair<Int, Int> = Pair(notifiedRows.coerceAtLeast(1), notifiedColumns.coerceAtLeast(1))
+
     fun setCells(cells: IntArray) {
         screen = cells
         if (cells.size >= 6) {
