@@ -59,10 +59,27 @@ class UserspaceRuntimeManager(private val filesRoot: File) {
             ?.sortedBy { it.id } ?: emptyList()
     }
 
+    /** Activates an installed package's commands and libraries in the shared runtime. */
+    fun activate(id: String): RuntimeActivation.ActivationResult {
+        validateId(id)
+        val target = File(packagesRoot, id)
+        require(target.isDirectory && File(target, ".terminal-package").isFile) {
+            "Package is not installed: $id"
+        }
+        return RuntimeActivation(filesRoot).activate(id)
+    }
+
+    /** Removes runtime links before deleting package files, preventing dangling commands. */
+    fun deactivate(id: String): Boolean {
+        validateId(id)
+        return RuntimeActivation(filesRoot).deactivate(id)
+    }
+
     fun uninstall(id: String): Boolean {
         validateId(id)
         val target = File(packagesRoot, id)
         if (!target.isDirectory || !File(target, ".terminal-package").isFile) return false
+        deactivate(id)
         return target.deleteRecursively()
     }
 
