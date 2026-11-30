@@ -11,11 +11,13 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.view.inputmethod.EditorInfo
 
 private object OneDark {
     const val background = 0xFF282C34.toInt()
@@ -31,17 +33,22 @@ private object OneDark {
 private fun Context.dp(value: Int): Int =
     (value * resources.displayMetrics.density).toInt()
 
-private data class TerminalSession(val id: Int) {
+private class TerminalSession(val id: Int, val pty: TerminalPty) {
     val title: String get() = "Terminal $id"
+    val output = StringBuilder()
+    @Volatile var closed = false
 }
 
 class MainActivity : Activity() {
-    private val sessions = mutableListOf(TerminalSession(1))
-    private var nextSessionId = 2
-    private var activeSessionId = 1
+    private val sessions = mutableListOf<TerminalSession>()
+    private var nextSessionId = 1
+    private var activeSessionId = 0
     private lateinit var terminalStorage: TerminalStorage
     private lateinit var commandRouter: TerminalCommandRouter
     private lateinit var drawer: SessionDrawerView
+    private lateinit var outputView: TextView
+    private lateinit var outputScroll: ScrollView
+    private lateinit var commandInput: EditText
     private lateinit var scrim: View
     private var drawerOpen = false
 
@@ -68,6 +75,7 @@ class MainActivity : Activity() {
                 terminalStorage.home
             )
         )
+        createSession()
 
         val root = object : FrameLayout(this) {
             private var downX = 0f
@@ -95,13 +103,55 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(OneDark.background)
         }
-        val terminal = TerminalSurface(this)
-        content.addView(terminal, LinearLayout.LayoutParams(
+        outputView = TextView(this).apply {
+            setTextColor(OneDark.foreground)
+            textSize = 14f
+            typeface = Typeface.MONOSPACE
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            text = ""
+            isTextSelectable = true
+        }
+        outputScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(outputView, ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        content.addView(outputScroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
-        content.addView(ExtraKeysView(this), LinearLayout.LayoutParams(
+        commandInput = EditText(this).apply {
+            setSingleLine(true)
+            setTextColor(OneDark.foreground)
+            setHintTextColor(OneDark.border)
+            hint = "Enter command"
+            textSize = 14f
+            typeface = Typeface.MONOSPACE
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setBackgroundColor(OneDark.surface)
+            setOnEditorActionListener { _, actionId, event ->
+                val enter = actionId == EditorInfo.IME_ACTION_SEND ||
+                    actionId == EditorInfo.IME_ACTION_DONE ||
+                    (event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
+                        event.action == android.view.KeyEvent.ACTION_UP)
+                if (enter) {
+                    submitCommand(text.toString())
+                    text?.clear()
+                    true
+                } else false
+            }
+        }
+        content.addView(commandInput, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
+        content.addView(ExtraKeysView(this) { key -> sendTerminalKey(key) },
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
         root.addView(content, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
@@ -148,29 +198,115 @@ class MainActivity : Activity() {
     }
 
     private fun createSession() {
-        val session = TerminalSession(nextSessionId++)
+        val pty = TerminalPty(terminalStorage.root.absolutePath, terminalStorage.home.absolutePath)
+        val session = TerminalSession(nextSessionId++, pty)
         sessions += session
         activeSessionId = session.id
+        startReader(session)
         refreshDrawer()
-        closeDrawer()
+        if (::outputView.isInitialized) renderActiveSession()
+        if (::drawer.isInitialized) closeDrawer()
+    }
+
+    private fun startReader(session: TerminalSession) {
+        Thread({
+            val buffer = ByteArray(4096)
+            try {
+                while (!session.closed) {
+                    val count = session.pty.read(buffer)
+                    if (count <= 0) break
+                    val chunk = String(buffer, 0, count, Charsets.UTF_8)
+                    runOnUiThread {
+                        if (!session.closed) {
+                            session.output.append(chunk)
+                            if (session.output.length > 100_000) {
+                                session.output.delete(0, session.output.length - 80_000)
+                            }
+                            if (activeSessionId == session.id) renderActiveSession()
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Closing a PTY interrupts its blocking reader.
+            }
+        }, "terminal-reader-\${session.id}").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun submitCommand(command: String) {
+        val session = sessions.firstOrNull { it.id == activeSessionId } ?: return
+        if (command.isBlank()) {
+            session.pty.write("\n")
+            return
+        }
+        val hostResult = runCatching { commandRouter.execute(command) }.getOrElse {
+            "terminal: " + (it.message ?: "command failed")
+        }
+        if (hostResult == null) {
+            session.pty.write(command + "\n")
+        } else {
+            session.output.append(command).append('\n').append(hostResult).append('\n')
+            session.pty.write("\n")
+            renderActiveSession()
+        }
+    }
+
+    private fun sendTerminalKey(key: String) {
+        val session = sessions.firstOrNull { it.id == activeSessionId } ?: return
+        val sequence = when (key) {
+            "ESC" -> "\u001b"
+            "TAB" -> "\t"
+            "↑" -> "\u001b[A"
+            "↓" -> "\u001b[B"
+            "→" -> "\u001b[C"
+            "←" -> "\u001b[D"
+            "HOME" -> "\u001b[H"
+            "END" -> "\u001b[F"
+            "PGUP" -> "\u001b[5~"
+            "PGDN" -> "\u001b[6~"
+            "CTRL", "ALT" -> return
+            else -> key
+        }
+        session.pty.write(sequence)
+    }
+
+    private fun renderActiveSession() {
+        val session = sessions.firstOrNull { it.id == activeSessionId }
+        outputView.text = session?.output?.toString().orEmpty()
+        outputScroll.post { outputScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun selectSession(id: Int) {
         if (sessions.any { it.id == id }) activeSessionId = id
         refreshDrawer()
+        renderActiveSession()
         closeDrawer()
     }
 
     private fun closeSession(id: Int) {
-        sessions.removeAll { it.id == id }
+        val closing = sessions.firstOrNull { it.id == id } ?: return
+        closing.closed = true
+        closing.pty.close()
+        sessions.remove(closing)
         if (sessions.isEmpty()) {
-            val replacement = TerminalSession(nextSessionId++)
-            sessions += replacement
-            activeSessionId = replacement.id
+            createSession()
+            return
         } else if (activeSessionId == id) {
             activeSessionId = sessions.first().id
         }
         refreshDrawer()
+        renderActiveSession()
+    }
+
+    override fun onDestroy() {
+        sessions.forEach {
+            it.closed = true
+            it.pty.close()
+        }
+        sessions.clear()
+        super.onDestroy()
     }
 
     private fun refreshDrawer() {
@@ -178,34 +314,10 @@ class MainActivity : Activity() {
     }
 }
 
-private class TerminalSurface(context: Context) : View(context) {
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-        textSize = 17f * resources.displayMetrics.scaledDensity
-    }
-    private val cursorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = OneDark.foreground
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        canvas.drawColor(OneDark.background)
-        val baseline = dp(34).toFloat()
-        textPaint.color = OneDark.green
-        canvas.drawText("~", dp(18).toFloat(), baseline, textPaint)
-        textPaint.color = OneDark.blue
-        canvas.drawText(">", dp(42).toFloat(), baseline, textPaint)
-        canvas.drawRect(
-            dp(60).toFloat(), baseline - dp(16),
-            dp(68).toFloat(), baseline + dp(2).toFloat(), cursorPaint
-        )
-    }
-
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
-}
-
-private class ExtraKeysView(context: Context) : LinearLayout(context) {
+private class ExtraKeysView(
+    context: Context,
+    private val onKey: (String) -> Unit
+) : LinearLayout(context) {
     init {
         orientation = VERTICAL
         setBackgroundColor(OneDark.background)
@@ -234,6 +346,7 @@ private class ExtraKeysView(context: Context) : LinearLayout(context) {
                 }
                 setPadding(dp(2), dp(11), dp(2), dp(11))
                 contentDescription = key
+                setOnClickListener { onKey(key) }
             }
             val params = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dp(4)
@@ -328,4 +441,9 @@ private class SessionDrawerView(context: Context) : LinearLayout(context) {
 object NativeBridge {
     init { System.loadLibrary("terminal_native") }
     external fun nativeVersion(): String
+    external fun nativeStart(root: String, home: String, rows: Int, columns: Int): Int
+    external fun nativeRead(fd: Int, destination: ByteArray): Int
+    external fun nativeWrite(fd: Int, source: ByteArray): Int
+    external fun nativeResize(fd: Int, rows: Int, columns: Int)
+    external fun nativeClose(fd: Int)
 }
