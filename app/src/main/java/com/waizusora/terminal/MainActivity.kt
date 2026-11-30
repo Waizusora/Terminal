@@ -39,7 +39,9 @@ class MainActivity : Activity() {
     private val sessions = mutableListOf(TerminalSession(1))
     private var nextSessionId = 2
     private var activeSessionId = 1
-    private lateinit var terminalStorage: TerminalStorage\n    private lateinit var commandRouter: TerminalCommandRouter\n    private lateinit var drawer: SessionDrawerView
+    private lateinit var terminalStorage: TerminalStorage
+    private lateinit var commandRouter: TerminalCommandRouter
+    private lateinit var drawer: SessionDrawerView
     private lateinit var scrim: View
     private var drawerOpen = false
 
@@ -47,7 +49,13 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = OneDark.surface
         window.navigationBarColor = OneDark.surface
-        NativeBridge.nativeVersion()\n        terminalStorage = TerminalStorage(this)\n        commandRouter = TerminalCommandRouter { target ->\n            if (target == "storage" || target == "microsd") {\n                terminalStorage.beginMicroSdSelection(TerminalStorage.REQUEST_MICRO_SD)\n            }\n        }
+        NativeBridge.nativeVersion()
+        terminalStorage = TerminalStorage(this)
+        commandRouter = TerminalCommandRouter { target ->
+            if (target == "storage" || target == "microsd") {
+                terminalStorage.beginMicroSdSelection(TerminalStorage.REQUEST_MICRO_SD)
+            }
+        }
 
         val root = object : FrameLayout(this) {
             private var downX = 0f
@@ -108,7 +116,13 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
-    @Deprecated("Replace with Activity Result API when command host is integrated")\n    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {\n        super.onActivityResult(requestCode, resultCode, data)\n        if (requestCode == TerminalStorage.REQUEST_MICRO_SD) terminalStorage.persistMicroSdGrant(resultCode, data)\n    }\n\n    private fun openDrawer() {
+    @Deprecated("Replace with Activity Result API when command host is integrated")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == TerminalStorage.REQUEST_MICRO_SD) terminalStorage.persistMicroSdGrant(resultCode, data)
+    }
+
+    private fun openDrawer() {
         drawerOpen = true
         scrim.visibility = View.VISIBLE
         drawer.visibility = View.VISIBLE
