@@ -21,7 +21,7 @@ A native Android terminal emulator with an isolated userspace and a lightweight 
 - Multiple independent terminal sessions, each with its own PTY process.
 - One Dark interface and an on-screen row for terminal control keys.
 
-PTY output is parsed by a pinned libvterm 0.3.3 screen instance per session. The Android Canvas renderer draws terminal cells with foreground/background colors, bold, italic, underline, strike-through, wide-cell spacing, and a blinking block cursor using the One Dark palette for default colors. Each session keeps its own screen grid and resizes with the view. Scrollback integration, terminal-controlled cursor visibility, and full combining-mark shaping are not implemented yet. Android keyboard text is forwarded incrementally to the PTY, with suffix backspace, Ctrl/Alt modifiers, and host-side buffering for `ta`, `terminal-permit`, and `open-source` commands.
+PTY output is parsed by a pinned libvterm 0.3.3 screen instance per session. The Android Canvas renderer draws terminal cells with foreground/background colors, bold, italic, underline, strike-through, wide-cell spacing, and a blinking block cursor using the One Dark palette for default colors. Each session keeps its own screen grid and resizes with the view. Scrollback integration, terminal-controlled cursor visibility, and full combining-mark shaping are not implemented yet. Android keyboard text is forwarded incrementally to the PTY, with suffix backspace, Ctrl/Alt modifiers, and host-side buffering for `ta`, `terminal-permit`, and `open-source` commands. Ctrl/Alt modifiers are encoded in xterm-style navigation sequences for arrows, Home/End, Page Up/Down, and modified Tab.
 
 ## TA package manager
 
