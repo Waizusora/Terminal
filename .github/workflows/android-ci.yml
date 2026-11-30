@@ -80,18 +80,21 @@ jobs:
 
             keytool -genkeypair -noprompt               -keystore "$keystore"               -storetype JKS               -storepass "$test_password"               -keypass "$test_password"               -alias "$test_alias"               -keyalg RSA               -keysize 2048               -validity 30               -dname "CN=Terminal CI Test,O=Waizusora,C=ID" >/dev/null
 
+            signing_alias="$test_alias"
+            signing_store_password="$test_password"
+            signing_key_password="$test_password"
             echo "No signing secrets found; generated an ephemeral test keystore."
-            {
-              echo "TERMINAL_SIGNING_KEY_ALIAS=$test_alias"
-              echo "TERMINAL_SIGNING_STORE_PASSWORD=$test_password"
-              echo "TERMINAL_SIGNING_KEY_PASSWORD=$test_password"
-            } >> "$GITHUB_ENV"
           else
             echo "::error::Signing secrets are incomplete. Configure all four ANDROID_* secrets or remove all of them to use the ephemeral test key."
             exit 1
           fi
 
-          echo "TERMINAL_SIGNING_KEYSTORE=$keystore" >> "$GITHUB_ENV"
+          {
+            echo "TERMINAL_SIGNING_KEYSTORE=$keystore"
+            echo "TERMINAL_SIGNING_KEY_ALIAS=$signing_alias"
+            echo "TERMINAL_SIGNING_STORE_PASSWORD=$signing_store_password"
+            echo "TERMINAL_SIGNING_KEY_PASSWORD=$signing_key_password"
+          } >> "$GITHUB_ENV"
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "Signing mode: $mode"
 
