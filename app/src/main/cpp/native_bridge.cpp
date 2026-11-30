@@ -348,6 +348,61 @@ Java_com_waizusora_terminal_NativeBridge_nativeScreenSnapshot(
     return env->NewString(utf16.data(), static_cast<jsize>(utf16.size()));
 }
 
+
+static jint color_to_argb(const VTermScreen* screen, VTermColor color) {
+    if (VTERM_COLOR_IS_DEFAULT_FG(&color)) return static_cast<jint>(0xFFABB2BFu);
+    if (VTERM_COLOR_IS_DEFAULT_BG(&color)) return static_cast<jint>(0xFF282C34u);
+    vterm_screen_convert_color_to_rgb(screen, &color);
+    return static_cast<jint>(0xFF000000u |
+        (static_cast<uint32_t>(color.rgb.red) << 16) |
+        (static_cast<uint32_t>(color.rgb.green) << 8) |
+        static_cast<uint32_t>(color.rgb.blue));
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_waizusora_terminal_NativeBridge_nativeScreenCells(
+    JNIEnv* env, jobject, jlong id) {
+    auto state = find_screen(id);
+    if (!state) return env->NewIntArray(0);
+    std::vector<jint> values;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        const int rows = state->rows;
+        const int columns = state->columns;
+        VTermPos cursor{0, 0};
+        vterm_state_get_cursorpos(vterm_obtain_state(state->term), &cursor);
+        values.reserve(6 + static_cast<size_t>(rows) * columns * 5);
+        values.insert(values.end(), {rows, columns, cursor.row, cursor.col, 1, 0});
+        for (int row = 0; row < rows; ++row) {
+            for (int col = 0; col < columns; ++col) {
+                VTermScreenCell cell{};
+                const bool exists = vterm_screen_get_cell(state->screen, VTermPos{row, col}, &cell) != 0;
+                uint32_t cp = exists ? cell.chars[0] : 0;
+                if (cp == 0) cp = ' ';
+                jint fg = static_cast<jint>(0xFFABB2BFu);
+                jint bg = static_cast<jint>(0xFF282C34u);
+                jint attrs = 0;
+                jint width = 1;
+                if (exists) {
+                    fg = color_to_argb(state->screen, cell.fg);
+                    bg = color_to_argb(state->screen, cell.bg);
+                    attrs = (cell.attrs.bold ? 1 : 0) | (cell.attrs.italic ? 2 : 0) |
+                        (cell.attrs.underline ? 4 : 0) | (cell.attrs.strike ? 8 : 0) |
+                        (cell.attrs.reverse ? 16 : 0) | (cell.attrs.conceal ? 32 : 0);
+                    width = cell.width > 0 ? cell.width : 1;
+                }
+                if (attrs & 16) std::swap(fg, bg);
+                if (attrs & 32) fg = bg;
+                values.insert(values.end(), {static_cast<jint>(cp), fg, bg, attrs, width});
+            }
+        }
+    }
+    jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
+    if (result != nullptr && !values.empty())
+        env->SetIntArrayRegion(result, 0, static_cast<jsize>(values.size()), values.data());
+    return result;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_waizusora_terminal_NativeBridge_nativeScreenResize(
     JNIEnv* env, jobject, jlong id, jint rows, jint columns) {
