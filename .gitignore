@@ -1,32 +1,94 @@
-# Gradle
+# Gradle and Kotlin
 .gradle/
+.gradle-cache/
+.kotlin/
 build/
 **/build/
+!gradle/wrapper/gradle-wrapper.jar
 
 # Android Studio / IntelliJ
 .idea/
 *.iml
-local.properties
+*.ipr
+*.iws
+*.hprof
+.navigation/
 captures/
 .externalNativeBuild/
 .cxx/
+local.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+keystore.properties
+signing.properties
+secrets.properties
 
-# Android outputs
+# Android build outputs
 *.apk
 *.aab
+*.ap_
+*.dex
+*.class
+output-metadata.json
 
-# Native build artifacts
+# Native build outputs
 *.o
+*.obj
 *.a
 *.so
 *.dylib
 *.dll
+*.exe
+*.bin
+*.elf
+*.map
+compile_commands.json
 
-# Signing material
+# CMake / Ninja
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+build.ninja
+.ninja_*
+Makefile.cmake
+
+# Rust
+target/
+Cargo.lock
+!**/Cargo.lock
+
+# Go
+/vendor/
+*.test
+*.out
+
+# Signing and credentials
 *.jks
 *.keystore
-keystore.properties
+*.keystore.*
+*.truststore
+*.mobileprovision
+*.provisionprofile
+google-services.json
+GoogleService-Info.plist
+.env
+.env.*
+!.env.example
+*.credentials
+credentials.json
+service-account*.json
 
-# OS/editor
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
 .DS_Store
 Thumbs.db
