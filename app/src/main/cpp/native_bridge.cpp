@@ -37,6 +37,50 @@ std::mutex screen_map_mutex;
 std::unordered_map<jlong, std::shared_ptr<TerminalScreen>> terminal_screens;
 jlong next_screen_id = 1;
 
+std::vector<jchar> utf8_to_utf16(const std::string& input) {
+    std::vector<jchar> output;
+    output.reserve(input.size());
+    size_t i = 0;
+    while (i < input.size()) {
+        const unsigned char first = static_cast<unsigned char>(input[i++]);
+        uint32_t codepoint = 0xFFFD;
+        size_t continuation = 0;
+        if (first < 0x80) {
+            codepoint = first;
+        } else if ((first & 0xE0) == 0xC0) {
+            codepoint = first & 0x1F;
+            continuation = 1;
+        } else if ((first & 0xF0) == 0xE0) {
+            codepoint = first & 0x0F;
+            continuation = 2;
+        } else if ((first & 0xF8) == 0xF0) {
+            codepoint = first & 0x07;
+            continuation = 3;
+        }
+        bool valid = i + continuation <= input.size();
+        for (size_t n = 0; valid && n < continuation; ++n) {
+            const unsigned char next = static_cast<unsigned char>(input[i++]);
+            if ((next & 0xC0) != 0x80) {
+                valid = false;
+                break;
+            }
+            codepoint = (codepoint << 6) | (next & 0x3F);
+        }
+        if (!valid || codepoint > 0x10FFFF ||
+            (codepoint >= 0xD800 && codepoint <= 0xDFFF)) {
+            codepoint = 0xFFFD;
+        }
+        if (codepoint <= 0xFFFF) {
+            output.push_back(static_cast<jchar>(codepoint));
+        } else {
+            codepoint -= 0x10000;
+            output.push_back(static_cast<jchar>(0xD800 + (codepoint >> 10)));
+            output.push_back(static_cast<jchar>(0xDC00 + (codepoint & 0x3FF)));
+        }
+    }
+    return output;
+}
+
 std::shared_ptr<TerminalScreen> find_screen(jlong id) {
     std::lock_guard<std::mutex> lock(screen_map_mutex);
     const auto found = terminal_screens.find(id);
@@ -300,7 +344,8 @@ Java_com_waizusora_terminal_NativeBridge_nativeScreenSnapshot(
             if (row + 1 < state->rows) output.push_back('\\n');
         }
     }
-    return env->NewStringUTF(output.c_str());
+    const std::vector<jchar> utf16 = utf8_to_utf16(output);
+    return env->NewString(utf16.data(), static_cast<jsize>(utf16.size()));
 }
 
 extern "C" JNIEXPORT void JNICALL
