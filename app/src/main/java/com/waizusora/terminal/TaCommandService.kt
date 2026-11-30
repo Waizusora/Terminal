@@ -1,0 +1,76 @@
+package com.waizusora.terminal
+
+import java.io.File
+
+/** Implements the user-facing TA package-manager subcommands for the host command bridge. */
+internal class TaCommandService(
+    private val runtime: UserspaceRuntimeManager,
+    private val architecture: String
+) {
+    fun execute(arguments: List<String>): String {
+        if (arguments.isEmpty()) return usage()
+        return when (arguments[0]) {
+            "install" -> install(arguments.drop(1))
+            "remove" -> remove(arguments.drop(1))
+            "list" -> list(arguments.drop(1))
+            "info" -> info(arguments.drop(1))
+            else -> usage()
+        }
+    }
+
+    private fun install(arguments: List<String>): String {
+        if (arguments.size != 1) return "Usage: ta install <file.ta>"
+        val archive = File(arguments.single()).canonicalFile
+        require(archive.isFile && archive.canRead()) { "TA archive is not a readable file: $archive" }
+        require(archive.name.endsWith(".ta", ignoreCase = true)) {
+            "TA package filename must end with .ta"
+        }
+        val installed = archive.inputStream().use { runtime.installTa(it, architecture) }
+        return "Installed ${installed.id} (${readMetadata(installed.directory)["version"] ?: "unknown"})."
+    }
+
+    private fun remove(arguments: List<String>): String {
+        if (arguments.size != 1) return "Usage: ta remove <package-id>"
+        val removed = runtime.uninstall(arguments.single())
+        return if (removed) "Removed ${arguments.single()}." else "Package is not installed: ${arguments.single()}"
+    }
+
+    private fun list(arguments: List<String>): String {
+        if (arguments.isNotEmpty()) return "Usage: ta list"
+        val packages = runtime.listInstalled()
+        if (packages.isEmpty()) return "No packages installed."
+        return buildString {
+            append("ID\tVERSION\tFILES\n")
+            packages.forEach { item ->
+                val metadata = readMetadata(item.directory)
+                append(item.id).append('\t')
+                    .append(metadata["version"] ?: "unknown").append('\t')
+                    .append(item.fileCount).append('\n')
+            }
+        }.trimEnd()
+    }
+
+    private fun info(arguments: List<String>): String {
+        if (arguments.size != 1) return "Usage: ta info <package-id>"
+        val item = runtime.listInstalled().firstOrNull { it.id == arguments.single() }
+            ?: return "Package is not installed: ${arguments.single()}"
+        val metadata = readMetadata(item.directory)
+        return buildString {
+            append("Package: ").append(item.id).append('\n')
+            append("Version: ").append(metadata["version"] ?: "unknown").append('\n')
+            append("Architecture: ").append(metadata["arch"] ?: "unknown").append('\n')
+            append("License: ").append(metadata["license"] ?: "unknown").append('\n')
+            append("Files: ").append(item.fileCount).append('\n')
+            append("Dependencies: ").append(metadata["depends"].orEmpty().ifEmpty { "none" }).append('\n')
+            append("Conflicts: ").append(metadata["conflicts"].orEmpty().ifEmpty { "none" })
+        }
+    }
+
+    private fun readMetadata(directory: File): Map<String, String> =
+        File(directory, ".terminal-package").readLines().associate { line ->
+            line.substringBefore('=') to line.substringAfter('=', "")
+        }
+
+    private fun usage(): String =
+        "Usage: ta install <file.ta> | ta remove <package-id> | ta list | ta info <package-id>"
+}
