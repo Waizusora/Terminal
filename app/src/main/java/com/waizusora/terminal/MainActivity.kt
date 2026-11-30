@@ -33,9 +33,13 @@ private object OneDark {
 private fun Context.dp(value: Int): Int =
     (value * resources.displayMetrics.density).toInt()
 
-private class TerminalSession(val id: Int, val pty: TerminalPty) {
+private class TerminalSession(
+    val id: Int,
+    val pty: TerminalPty,
+    val emulator: TerminalEmulator
+) {
     val title: String get() = "Terminal $id"
-    val output = StringBuilder()
+    val hostOutput = StringBuilder()
     @Volatile var closed = false
 }
 
@@ -204,7 +208,7 @@ class MainActivity : Activity() {
 
     private fun createSession() {
         val pty = TerminalPty(terminalStorage.root.absolutePath, terminalStorage.home.absolutePath)
-        val session = TerminalSession(nextSessionId++, pty)
+        val session = TerminalSession(nextSessionId++, pty, TerminalEmulator())
         sessions += session
         activeSessionId = session.id
         startReader(session)
@@ -220,15 +224,9 @@ class MainActivity : Activity() {
                 while (!session.closed) {
                     val count = session.pty.read(buffer)
                     if (count <= 0) break
-                    val chunk = String(buffer, 0, count, Charsets.UTF_8)
+                    session.emulator.feed(buffer, count)
                     runOnUiThread {
-                        if (!session.closed) {
-                            session.output.append(chunk)
-                            if (session.output.length > 100_000) {
-                                session.output.delete(0, session.output.length - 80_000)
-                            }
-                            if (activeSessionId == session.id) renderActiveSession()
-                        }
+                        if (!session.closed && activeSessionId == session.id) renderActiveSession()
                     }
                 }
             } catch (_: Exception) {
@@ -252,7 +250,7 @@ class MainActivity : Activity() {
         if (hostResult == null) {
             session.pty.write(command + "\n")
         } else {
-            session.output.append(command).append('\n').append(hostResult).append('\n')
+            session.hostOutput.append(command).append('\n').append(hostResult).append('\n')
             session.pty.write("\n")
             renderActiveSession()
         }
@@ -279,7 +277,7 @@ class MainActivity : Activity() {
 
     private fun renderActiveSession() {
         val session = sessions.firstOrNull { it.id == activeSessionId }
-        outputView.text = session?.output?.toString().orEmpty()
+        outputView.text = session?.let { it.emulator.snapshot() + it.hostOutput.toString() }.orEmpty()
         outputScroll.post { outputScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
@@ -294,7 +292,10 @@ class MainActivity : Activity() {
         val columns = (width / characterWidth).toInt().coerceAtLeast(1)
         val rows = (height / lineHeight).toInt().coerceAtLeast(1)
         sessions.firstOrNull { it.id == activeSessionId }?.let { session ->
-            runCatching { session.pty.resize(rows, columns) }
+            runCatching {
+                session.pty.resize(rows, columns)
+                session.emulator.resize(rows, columns)
+            }
         }
     }
 
@@ -309,6 +310,7 @@ class MainActivity : Activity() {
         val closing = sessions.firstOrNull { it.id == id } ?: return
         closing.closed = true
         closing.pty.close()
+        closing.emulator.close()
         sessions.remove(closing)
         if (sessions.isEmpty()) {
             createSession()
@@ -324,6 +326,7 @@ class MainActivity : Activity() {
         sessions.forEach {
             it.closed = true
             it.pty.close()
+            it.emulator.close()
         }
         sessions.clear()
         super.onDestroy()
@@ -466,4 +469,9 @@ object NativeBridge {
     external fun nativeWrite(fd: Int, source: ByteArray): Int
     external fun nativeResize(fd: Int, rows: Int, columns: Int)
     external fun nativeClose(fd: Int)
+    external fun nativeScreenCreate(rows: Int, columns: Int): Long
+    external fun nativeScreenFeed(handle: Long, data: ByteArray): Int
+    external fun nativeScreenSnapshot(handle: Long): String
+    external fun nativeScreenResize(handle: Long, rows: Int, columns: Int)
+    external fun nativeScreenDestroy(handle: Long)
 }
