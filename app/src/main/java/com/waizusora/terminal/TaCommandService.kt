@@ -3,7 +3,7 @@ package com.waizusora.terminal
 import java.io.File
 
 /** Implements the user-facing TA package-manager subcommands for the host command bridge. */
-internal class TaCommandService(
+class TaCommandService(
     private val runtime: UserspaceRuntimeManager,
     private val architecture: String
 ) {
