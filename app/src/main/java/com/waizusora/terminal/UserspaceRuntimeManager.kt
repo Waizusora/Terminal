@@ -67,10 +67,13 @@ class UserspaceRuntimeManager(private val filesRoot: File) {
         ZipInputStream(input.buffered()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                val name = entry.name
-                require(name.isNotBlank() && !name.startsWith("/") && !name.startsWith("\\")) { "Invalid archive path" }
-                require('\\' !in name) { "Backslashes are not allowed in archive paths" }
-                require(name.split('/').none { it.isEmpty() || it == "." || it == ".." }) { "Archive path traversal detected" }
+                val rawName = entry.name
+                require(rawName.isNotBlank() && !rawName.startsWith("/") && !rawName.startsWith("\\")) { "Invalid archive path" }
+                require('\\' !in rawName) { "Backslashes are not allowed in archive paths" }
+                val name = if (entry.isDirectory && rawName.endsWith('/')) rawName.dropLast(1) else rawName
+                require(name.isNotBlank() && name.split('/').none { it.isEmpty() || it == "." || it == ".." }) {
+                    "Archive path traversal detected"
+                }
                 require(seen.add(name)) { "Duplicate archive entry: $name" }
                 val output = File(destination, name).canonicalFile
                 val root = destination.canonicalFile
