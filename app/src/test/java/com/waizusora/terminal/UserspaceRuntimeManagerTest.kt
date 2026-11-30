@@ -20,9 +20,7 @@ class UserspaceRuntimeManagerTest {
             assertEquals(listOf("toybox"), manager.listInstalled().map { it.id })
             assertTrue(manager.uninstall("toybox"))
             assertTrue(manager.listInstalled().isEmpty())
-        } finally {
-            root.deleteRecursively()
-        }
+        } finally { root.deleteRecursively() }
     }
 
     @Test fun rejectsPathTraversalWithoutWritingOutsideRoot() {
@@ -33,12 +31,8 @@ class UserspaceRuntimeManagerTest {
             try {
                 manager.install("badpkg", zip("../" + escaped.name to "bad"))
                 throw AssertionError("Path traversal should be rejected")
-            } catch (_: IllegalArgumentException) {
-                assertFalse(escaped.exists())
-            }
-        } finally {
-            root.deleteRecursively()
-        }
+            } catch (_: IllegalArgumentException) { assertFalse(escaped.exists()) }
+        } finally { root.deleteRecursively() }
     }
 
     @Test fun rejectsInvalidPackageIds() {
@@ -47,12 +41,8 @@ class UserspaceRuntimeManagerTest {
             try {
                 UserspaceRuntimeManager(root).install("../bad", ByteArrayInputStream(byteArrayOf()))
                 throw AssertionError("Invalid package id should be rejected")
-            } catch (_: IllegalArgumentException) {
-                assertTrue(true)
-            }
-        } finally {
-            root.deleteRecursively()
-        }
+            } catch (_: IllegalArgumentException) { assertTrue(true) }
+        } finally { root.deleteRecursively() }
     }
 
     private fun zip(vararg entries: Pair<String, String>): ByteArrayInputStream {

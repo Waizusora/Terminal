@@ -17,16 +17,10 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        // Restrict packaged native libraries to AArch64 and x86-64.
+        // Do not combine ndk.abiFilters with splits.abi: AGP rejects both.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         externalNativeBuild { cmake { cppFlags += "-std=c++20" } }
-    }
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "x86_64")
-            isUniversalApk = false
-        }
     }
     signingConfigs {
         if (hasReleaseSigning) {
