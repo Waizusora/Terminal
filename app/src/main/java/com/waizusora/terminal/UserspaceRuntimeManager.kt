@@ -11,8 +11,22 @@ class UserspaceRuntimeManager(private val filesRoot: File) {
 
     data class InstalledPackage(val id: String, val directory: File, val fileCount: Int)
 
-    fun install(id: String, archive: InputStream): InstalledPackage {
+    fun install(
+        id: String,
+        archive: InputStream,
+        dependencies: Set<String> = emptySet(),
+        conflicts: Set<String> = emptySet(),
+        version: String = "0.1.0"
+    ): InstalledPackage {
         validateId(id)
+        require(version.matches(Regex("[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}"))) {
+            "Invalid package version"
+        }
+        dependencies.forEach(::validateId)
+        conflicts.forEach(::validateId)
+        require(id !in dependencies && id !in conflicts) {
+            "Package cannot depend on or conflict with itself"
+        }
         check(packagesRoot.exists() || packagesRoot.mkdirs()) { "Cannot create package directory" }
         check(stagingRoot.exists() || stagingRoot.mkdirs()) { "Cannot create staging directory" }
 
@@ -23,7 +37,14 @@ class UserspaceRuntimeManager(private val filesRoot: File) {
             val count = extractSafely(archive, staging)
             require(count > 0) { "Package archive is empty" }
             File(staging, ".terminal-package").writeText(
-                "id=$id\nfiles=$count\nformat=1\n",
+                buildString {
+                    append("id=").append(id).append('\n')
+                    append("version=").append(version).append('\n')
+                    append("depends=").append(dependencies.sorted().joinToString(",")).append('\n')
+                    append("conflicts=").append(conflicts.sorted().joinToString(",")).append('\n')
+                    append("files=").append(count).append('\n')
+                    append("format=2\n")
+                },
                 Charsets.UTF_8
             )
 
@@ -59,19 +80,38 @@ class UserspaceRuntimeManager(private val filesRoot: File) {
             ?.sortedBy { it.id } ?: emptyList()
     }
 
-    /** Activates an installed package's commands and libraries in the shared runtime. */
+    /** Activates dependencies first, then the requested package. */
     fun activate(id: String): RuntimeActivation.ActivationResult {
         validateId(id)
-        val target = File(packagesRoot, id)
-        require(target.isDirectory && File(target, ".terminal-package").isFile) {
-            "Package is not installed: $id"
+        val order = PackageDependencyResolver(packagesRoot).resolveInstallOrder(id)
+        val activation = RuntimeActivation(filesRoot)
+        val newlyActivated = ArrayList<String>()
+        try {
+            var requestedResult: RuntimeActivation.ActivationResult? = null
+            order.forEach { metadata ->
+                val marker = File(filesRoot, "var/lib/terminal/activation/${metadata.id}.links")
+                val wasActive = marker.isFile
+                val result = activation.activate(metadata.id)
+                if (!wasActive) newlyActivated += metadata.id
+                if (metadata.id == id) requestedResult = result
+            }
+            return requireNotNull(requestedResult)
+        } catch (failure: Throwable) {
+            newlyActivated.asReversed().forEach { packageId ->
+                runCatching { activation.deactivate(packageId) }
+            }
+            throw failure
         }
-        return RuntimeActivation(filesRoot).activate(id)
     }
 
-    /** Removes runtime links before deleting package files, preventing dangling commands. */
+    /** Removes runtime links only when no installed package depends on this package. */
     fun deactivate(id: String): Boolean {
         validateId(id)
+        val activeDependents = PackageDependencyResolver(packagesRoot).dependentsOf(id)
+            .filter { File(filesRoot, "var/lib/terminal/activation/$it.links").isFile }
+        require(activeDependents.isEmpty()) {
+            "Cannot deactivate $id while active package(s) depend on it: ${activeDependents.joinToString()}"
+        }
         return RuntimeActivation(filesRoot).deactivate(id)
     }
 
@@ -79,6 +119,10 @@ class UserspaceRuntimeManager(private val filesRoot: File) {
         validateId(id)
         val target = File(packagesRoot, id)
         if (!target.isDirectory || !File(target, ".terminal-package").isFile) return false
+        val dependents = PackageDependencyResolver(packagesRoot).dependentsOf(id)
+        require(dependents.isEmpty()) {
+            "Cannot uninstall $id; required by package(s): ${dependents.joinToString()}"
+        }
         deactivate(id)
         return target.deleteRecursively()
     }
