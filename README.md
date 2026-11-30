@@ -21,7 +21,7 @@ A native Android terminal emulator with an isolated userspace and a lightweight 
 - Multiple independent terminal sessions, each with its own PTY process.
 - One Dark interface and an on-screen row for terminal control keys.
 
-The current screen uses a scrollback text view and a command-entry field. It is an initial PTY integration, not yet a complete VT100/xterm screen emulator: full-screen TUI applications, cursor-addressed rendering, color escape sequences, and interactive character-by-character input still require the libvterm renderer and input pipeline.
+PTY output is parsed by a pinned libvterm 0.3.3 screen instance per session. The current Android view displays the parsed text snapshot; cell-level foreground/background colors, cursor painting, scrollback integration, and direct character-by-character keyboard input are still being implemented. The command-entry field remains line-oriented at this stage.
 
 ## TA package manager
 
@@ -54,7 +54,7 @@ The private userspace is stored under `Context.filesDir`. Removable storage sele
 - C++20, Android NDK, CMake, and JNI.
 - POSIX PTY process backend.
 - Apache Commons Compress for TAR/PAX archive parsing (Apache-2.0).
-- libvterm is the planned terminal screen-state engine.
+- libvterm 0.3.3 (MIT), pinned to neovim/libvterm commit `934bc2fbf21800ac3458a499df8820ca5fb45fd3`, parses VT output.
 - Zsh, Oh My Zsh, and uutils are optional/future userspace components, not bundled by this app yet.
 
 ## Build
