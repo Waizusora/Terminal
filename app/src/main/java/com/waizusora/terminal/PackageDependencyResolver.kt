@@ -57,12 +57,26 @@ class PackageDependencyResolver(private val packagesRoot: File) {
         return ordered.values.toList()
     }
 
+    /** Returns every direct and transitive reverse dependency, nearest first. */
     fun dependentsOf(packageId: String): List<String> {
         validateId(packageId)
-        return readInstalledPackages().values
-            .filter { packageId in it.dependencies }
-            .map { it.id }
-            .sorted()
+        val installed = readInstalledPackages()
+        val discovered = LinkedHashSet<String>()
+        val frontier = ArrayDeque<String>()
+        frontier.add(packageId)
+        while (frontier.isNotEmpty()) {
+            val dependency = frontier.removeFirst()
+            installed.values
+                .asSequence()
+                .filter { dependency in it.dependencies && it.id !in discovered }
+                .map { it.id }
+                .sorted()
+                .forEach { dependent ->
+                    discovered += dependent
+                    frontier.addLast(dependent)
+                }
+        }
+        return discovered.toList()
     }
 
     private fun readInstalledPackages(): Map<String, PackageMetadata> {
