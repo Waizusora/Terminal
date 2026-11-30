@@ -10,12 +10,16 @@ class TaCommandService(
 ) {
     fun execute(arguments: List<String>): String {
         if (arguments.isEmpty()) return usage()
-        return when (arguments[0]) {
-            "install" -> install(arguments.drop(1))
-            "remove" -> remove(arguments.drop(1))
-            "list" -> list(arguments.drop(1))
-            "info" -> info(arguments.drop(1))
-            else -> usage()
+        return try {
+            when (arguments[0]) {
+                "install" -> install(arguments.drop(1))
+                "remove" -> remove(arguments.drop(1))
+                "list" -> list(arguments.drop(1))
+                "info" -> info(arguments.drop(1))
+                else -> usage()
+            }
+        } catch (failure: Exception) {
+            "ta: error: ${failure.message ?: failure.javaClass.simpleName}"
         }
     }
 
