@@ -33,10 +33,10 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "${GITHUB_ACTIONS:-}" != "true" || -z "${GITHUB_REPOSITORY:-}" ]]; then
-            echo "::error::This CI workflow must run inside GitHub Actions."
+            echo "::error::This workflow must run inside GitHub Actions."
             exit 1
           fi
-          echo "GitHub Actions environment detected: ${GITHUB_REPOSITORY}"
+          echo "GitHub Actions detected for ${GITHUB_REPOSITORY}"
 
       - name: Set up JDK
         uses: actions/setup-java@v4
@@ -49,46 +49,33 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
-          values=(
-            "${ANDROID_KEYSTORE_BASE64:-}"
-            "${ANDROID_KEY_ALIAS:-}"
-            "${ANDROID_KEYSTORE_PASSWORD:-}"
-            "${ANDROID_KEY_PASSWORD:-}"
-          )
-
+          values=("${ANDROID_KEYSTORE_BASE64:-}" "${ANDROID_KEY_ALIAS:-}" "${ANDROID_KEYSTORE_PASSWORD:-}" "${ANDROID_KEY_PASSWORD:-}")
           present=0
           for value in "${values[@]}"; do
-            if [[ -n "$value" ]]; then
-              present=$((present + 1))
-            fi
+            if [[ -n "$value" ]]; then present=$((present + 1)); fi
           done
-
           mkdir -p "$RUNNER_TEMP/terminal-signing"
-
           if [[ "$present" -eq 4 ]]; then
             mode="github-secrets"
             keystore="$RUNNER_TEMP/terminal-signing/release.jks"
+            signing_alias="$ANDROID_KEY_ALIAS"
+            signing_store_password="$ANDROID_KEYSTORE_PASSWORD"
+            signing_key_password="$ANDROID_KEY_PASSWORD"
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
-            keytool -list               -keystore "$keystore"               -storepass "$ANDROID_KEYSTORE_PASSWORD"               -alias "$ANDROID_KEY_ALIAS" >/dev/null
+            keytool -list -keystore "$keystore" -storepass "$signing_store_password" -alias "$signing_alias" >/dev/null
             echo "Using signing material supplied by GitHub Actions Secrets."
           elif [[ "$present" -eq 0 ]]; then
             mode="ephemeral-test-key"
             keystore="$RUNNER_TEMP/terminal-signing/test.jks"
-            test_password="terminal-ci-test-only"
-            test_alias="terminal-test"
-
-            keytool -genkeypair -noprompt               -keystore "$keystore"               -storetype JKS               -storepass "$test_password"               -keypass "$test_password"               -alias "$test_alias"               -keyalg RSA               -keysize 2048               -validity 30               -dname "CN=Terminal CI Test,O=Waizusora,C=ID" >/dev/null
-
-            signing_alias="$test_alias"
-            signing_store_password="$test_password"
-            signing_key_password="$test_password"
+            signing_alias="terminal-test"
+            signing_store_password="terminal-ci-test-only"
+            signing_key_password="terminal-ci-test-only"
+            keytool -genkeypair -noprompt -keystore "$keystore" -storetype JKS -storepass "$signing_store_password" -keypass "$signing_key_password" -alias "$signing_alias" -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Terminal CI Test,O=Waizusora,C=ID" >/dev/null
             echo "No signing secrets found; generated an ephemeral test keystore."
           else
             echo "::error::Signing secrets are incomplete. Configure all four ANDROID_* secrets or remove all of them to use the ephemeral test key."
             exit 1
           fi
-
           {
             echo "TERMINAL_SIGNING_KEYSTORE=$keystore"
             echo "TERMINAL_SIGNING_KEY_ALIAS=$signing_alias"
@@ -98,8 +85,6 @@ jobs:
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "Signing mode: $mode"
 
-          keytool -list -keystore "$keystore"             -storepass "${ANDROID_KEYSTORE_PASSWORD:-terminal-ci-test-only}" >/dev/null
-
       - name: Validate repository metadata
         shell: bash
         run: |
@@ -108,7 +93,6 @@ jobs:
           test -s README.md
           test -s .gitignore
           grep -q "MIT License" LICENSE
-          grep -Eq '(^|/)\\*\\.jks|\\*\\.jks' .gitignore
           git check-ignore --no-index -q .ci-signing-check.jks
           echo "Repository metadata and signing-file ignore rules are valid."
 
@@ -126,5 +110,4 @@ jobs:
 
       - name: Report scaffold-only status
         if: hashFiles('gradlew') == ''
-        run: |
-          echo "No Gradle wrapper exists yet; Android compilation is deferred until the Android project is added."
+        run: echo "No Gradle wrapper exists yet; Android compilation is deferred until the Android project is added."
