@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -54,6 +56,11 @@ class MainActivity : Activity() {
     private lateinit var commandInput: EditText
     private lateinit var scrim: View
     private var drawerOpen = false
+    private var lastInputText = ""
+    private var forwardedInput = false
+    private var suppressInputWatcher = false
+    private var ctrlModifier = false
+    private var altModifier = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,11 +140,58 @@ class MainActivity : Activity() {
                         event.action == android.view.KeyEvent.ACTION_UP)
                 if (enter) {
                     submitCommand(text.toString())
+                    suppressInputWatcher = true
                     text?.clear()
+                    suppressInputWatcher = false
+                    lastInputText = ""
+                    forwardedInput = false
                     true
                 } else false
             }
         }
+        commandInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val current = s?.toString().orEmpty()
+                if (suppressInputWatcher) {
+                    lastInputText = current
+                    return
+                }
+                val previous = lastInputText
+                if (!forwardedInput) {
+                    if (!isHostCommandCandidate(current)) {
+                        sendInputText(current)
+                        forwardedInput = true
+                    }
+                } else {
+                    var common = 0
+                    val limit = minOf(previous.length, current.length)
+                    while (common < limit && previous[common] == current[common]) common++
+                    if (common > 0 && common < previous.length &&
+                        common < current.length &&
+                        Character.isLowSurrogate(previous[common]) &&
+                        Character.isHighSurrogate(previous[common - 1])) common--
+                    val removed = previous.substring(common)
+                    val inserted = current.substring(common)
+                    if (removed.isNotEmpty()) {
+                        if (common == previous.length) {
+                            val count = removed.codePointCount(0, removed.length)
+                            repeat(count) { sendRawInput("\u007f") }
+                        } else {
+                            sendRawInput("\u0015")
+                            sendInputText(current)
+                        }
+                    }
+                    if (inserted.isNotEmpty() && (removed.isEmpty() || common == previous.length)) {
+                        sendInputText(inserted)
+                    }
+                }
+                lastInputText = current
+            }
+
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
         content.addView(commandInput, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
@@ -229,26 +283,64 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun isHostCommandCandidate(value: String): Boolean {
+        val commands = listOf("ta", "terminal-permit", "open-source")
+        return commands.any { value.isEmpty() || it.startsWith(value) ||
+            value == it || value.startsWith("$it ") }
+    }
+
+    private fun isHostCommand(value: String): Boolean =
+        listOf("ta", "terminal-permit", "open-source").any {
+            value == it || value.startsWith("$it ")
+        }
+
+    private fun sendRawInput(value: String) {
+        val session = sessions.firstOrNull { it.id == activeSessionId } ?: return
+        if (value.isNotEmpty()) session.pty.write(value)
+    }
+
+    private fun sendInputText(value: String) {
+        if (value.isEmpty()) return
+        val transformed = buildString {
+            value.forEach { character ->
+                if (ctrlModifier && character.code in 0x40..0x7A) {
+                    append((character.uppercaseChar().code and 0x1F).toChar())
+                } else {
+                    append(character)
+                }
+            }
+        }
+        val payload = (if (altModifier) "\u001b" else "") + transformed
+        sendRawInput(payload)
+        ctrlModifier = false
+        altModifier = false
+    }
+
     private fun submitCommand(command: String) {
         val session = sessions.firstOrNull { it.id == activeSessionId } ?: return
-        if (command.isBlank()) {
-            session.pty.write("\n")
-            return
+        if (isHostCommand(command)) {
+            val hostResult = runCatching { commandRouter.execute(command) }.getOrElse {
+                "terminal: " + (it.message ?: "command failed")
+            }
+            if (hostResult != null) {
+                session.emulator.feed((command + "\r\n" + hostResult + "\r\n").toByteArray(Charsets.UTF_8))
+                renderActiveSession()
+                return
+            }
         }
-        val hostResult = runCatching { commandRouter.execute(command) }.getOrElse {
-            "terminal: " + (it.message ?: "command failed")
-        }
-        if (hostResult == null) {
-            session.pty.write(command + "\n")
-        } else {
-            session.emulator.feed((command + "\r\n" + hostResult + "\r\n").toByteArray(Charsets.UTF_8))
-            session.pty.write("\n")
-            renderActiveSession()
-        }
+        if (!forwardedInput && command.isNotEmpty()) sendInputText(command)
+        sendRawInput("\r")
     }
 
     private fun sendTerminalKey(key: String) {
-        val session = sessions.firstOrNull { it.id == activeSessionId } ?: return
+        if (key == "CTRL") {
+            ctrlModifier = !ctrlModifier
+            return
+        }
+        if (key == "ALT") {
+            altModifier = !altModifier
+            return
+        }
         val sequence = when (key) {
             "ESC" -> "\u001b"
             "TAB" -> "\t"
@@ -260,10 +352,11 @@ class MainActivity : Activity() {
             "END" -> "\u001b[F"
             "PGUP" -> "\u001b[5~"
             "PGDN" -> "\u001b[6~"
-            "CTRL", "ALT" -> return
             else -> key
         }
-        session.pty.write(sequence)
+        sendRawInput((if (altModifier) "\u001b" else "") + sequence)
+        altModifier = false
+        ctrlModifier = false
     }
 
     private fun renderActiveSession() {
