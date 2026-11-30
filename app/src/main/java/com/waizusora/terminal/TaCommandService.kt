@@ -5,7 +5,8 @@ import java.io.File
 /** Implements the user-facing TA package-manager subcommands for the host command bridge. */
 class TaCommandService(
     private val runtime: UserspaceRuntimeManager,
-    private val architecture: String
+    private val architecture: String,
+    private val homeDirectory: File = File(".")
 ) {
     fun execute(arguments: List<String>): String {
         if (arguments.isEmpty()) return usage()
@@ -20,7 +21,8 @@ class TaCommandService(
 
     private fun install(arguments: List<String>): String {
         if (arguments.size != 1) return "Usage: ta install <file.ta>"
-        val archive = File(arguments.single()).canonicalFile
+        val requested = File(arguments.single())
+        val archive = (if (requested.isAbsolute) requested else File(homeDirectory, requested.path)).canonicalFile
         require(archive.isFile && archive.canRead()) { "TA archive is not a readable file: $archive" }
         require(archive.name.endsWith(".ta", ignoreCase = true)) {
             "TA package filename must end with .ta"
