@@ -65,6 +65,11 @@ class MainActivity : Activity() {
     private var suppressInputWatcher = false
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Let Android's focused text field and the session drawer handle their
+        // own navigation keys instead of stealing them for the terminal PTY.
+        if (drawerOpen || (::commandInput.isInitialized && currentFocus === commandInput)) {
+            return super.dispatchKeyEvent(event)
+        }
         val session = sessions.firstOrNull { it.id == activeSessionId }
             ?: return super.dispatchKeyEvent(event)
         val terminalKey = when (event.keyCode) {
