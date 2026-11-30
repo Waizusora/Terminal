@@ -65,8 +65,9 @@ class MainActivity : Activity() {
         }
         commandRouter = TerminalCommandRouter(
             requestPermission = { target ->
-                if (target == "storage" || target == "microsd") {
-                    terminalStorage.beginMicroSdSelection(TerminalStorage.REQUEST_MICRO_SD)
+                when (target) {
+                    "storage" -> terminalStorage.beginStorageSelection()
+                    "microsd" -> terminalStorage.beginMicroSdSelection()
                 }
             },
             taCommands = TaCommandService(
@@ -181,7 +182,10 @@ class MainActivity : Activity() {
     @Deprecated("Replace with Activity Result API when command host is integrated")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == TerminalStorage.REQUEST_MICRO_SD) terminalStorage.persistMicroSdGrant(resultCode, data)
+        when (requestCode) {
+            TerminalStorage.REQUEST_STORAGE -> terminalStorage.persistStorageGrant(resultCode, data)
+            TerminalStorage.REQUEST_MICRO_SD -> terminalStorage.persistMicroSdGrant(resultCode, data)
+        }
     }
 
     private fun openDrawer() {
