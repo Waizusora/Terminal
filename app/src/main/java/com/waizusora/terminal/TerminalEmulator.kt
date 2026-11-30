@@ -22,6 +22,11 @@ class TerminalEmulator(
         NativeBridge.nativeScreenFeed(handle, if (length == bytes.size) bytes else bytes.copyOf(length))
     }
 
+    fun cells(): IntArray {
+        if (closed.get()) return IntArray(0)
+        return NativeBridge.nativeScreenCells(handle)
+    }
+
     fun snapshot(): String {
         if (closed.get()) return ""
         return NativeBridge.nativeScreenSnapshot(handle)
