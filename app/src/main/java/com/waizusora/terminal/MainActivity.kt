@@ -117,6 +117,7 @@ class MainActivity : Activity() {
             addView(outputView, ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT
             ))
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> resizeActiveSession() }
         }
         content.addView(outputScroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
@@ -280,6 +281,21 @@ class MainActivity : Activity() {
         val session = sessions.firstOrNull { it.id == activeSessionId }
         outputView.text = session?.output?.toString().orEmpty()
         outputScroll.post { outputScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun resizeActiveSession() {
+        if (!::outputScroll.isInitialized || !::outputView.isInitialized) return
+        val width = outputScroll.width - outputScroll.paddingLeft - outputScroll.paddingRight
+        val height = outputScroll.height - outputScroll.paddingTop - outputScroll.paddingBottom
+        if (width <= 0 || height <= 0) return
+        val metrics = outputView.paint.fontMetrics
+        val characterWidth = outputView.paint.measureText("M").coerceAtLeast(1f)
+        val lineHeight = (metrics.descent - metrics.ascent).coerceAtLeast(1f)
+        val columns = (width / characterWidth).toInt().coerceAtLeast(1)
+        val rows = (height / lineHeight).toInt().coerceAtLeast(1)
+        sessions.firstOrNull { it.id == activeSessionId }?.let { session ->
+            runCatching { session.pty.resize(rows, columns) }
+        }
     }
 
     private fun selectSession(id: Int) {
