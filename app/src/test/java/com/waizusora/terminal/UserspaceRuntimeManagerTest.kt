@@ -112,6 +112,49 @@ class UserspaceRuntimeManagerTest {
         } finally { root.deleteRecursively() }
     }
 
+
+    @Test fun protectsTransitiveDependenciesDuringDeactivationAndUninstall() {
+        val root = Files.createTempDirectory("terminal-runtime-transitive").toFile()
+        try {
+            val manager = UserspaceRuntimeManager(root)
+            manager.install("base", zip("lib/base.so" to "base"))
+            manager.install("middle", zip("lib/middle.so" to "middle"), dependencies = setOf("base"))
+            manager.install("top", zip("bin/top" to "top"), dependencies = setOf("middle"))
+
+            val resolver = PackageDependencyResolver(java.io.File(root, "opt/packages"))
+            assertEquals(listOf("middle", "top"), resolver.dependentsOf("base"))
+
+            manager.activate("top")
+            try {
+                manager.deactivate("base")
+                throw AssertionError("A transitive active dependent must prevent deactivation")
+            } catch (_: IllegalArgumentException) {
+                assertTrue(java.io.File(root, "lib/base.so").exists())
+            }
+            try {
+                manager.uninstall("base")
+                throw AssertionError("A transitive installed dependent must prevent uninstall")
+            } catch (_: IllegalArgumentException) {
+                assertTrue(java.io.File(root, "opt/packages/base").isDirectory)
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun refusesToReplaceAnActivePackage() {
+        val root = Files.createTempDirectory("terminal-runtime-upgrade-guard").toFile()
+        try {
+            val manager = UserspaceRuntimeManager(root)
+            manager.install("core", zip("bin/core" to "old"), version = "1.0.0")
+            manager.activate("core")
+            try {
+                manager.install("core", zip("bin/core" to "new"), version = "2.0.0")
+                throw AssertionError("Active packages must not be replaced")
+            } catch (_: IllegalArgumentException) {
+                assertEquals("old", java.io.File(root, "opt/packages/core/bin/core").readText())
+            }
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun rejectsPathTraversalWithoutWritingOutsideRoot() {
         val root = Files.createTempDirectory("terminal-runtime-traversal").toFile()
         try {
