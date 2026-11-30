@@ -16,7 +16,7 @@ class TaPackageInstallTest {
         val root = Files.createTempDirectory("terminal-ta-install").toFile()
         try {
             val manager = UserspaceRuntimeManager(root)
-            manager.installTa(packageArchive(), "aarch64")
+            manager.installTa(ByteArrayInputStream(packageArchive()), "aarch64")
             val installed = File(root, "opt/packages/demo")
             assertTrue(File(installed, "bin/demo").isFile)
             assertEquals("TA executable", File(installed, "bin/demo").readText())
@@ -36,7 +36,7 @@ class TaPackageInstallTest {
         try {
             val manager = UserspaceRuntimeManager(root)
             try {
-                manager.installTa(packageArchive(depends = "missing"), "aarch64")
+                manager.installTa(ByteArrayInputStream(packageArchive(depends = "missing")), "aarch64")
                 throw AssertionError("Missing dependency must be rejected")
             } catch (_: IllegalArgumentException) {
                 assertTrue(manager.listInstalled().isEmpty())
