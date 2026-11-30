@@ -21,14 +21,22 @@ A native Android terminal emulator focused on a clean, keyboard-first command-li
 
 ## Current foundation
 
-- Android application module and Gradle Wrapper.\n- Native ABI targets restricted to arm64-v8a (AArch64) and x86_64, with ABI-specific APK splits.\n- Private userspace root under Context.filesDir, with bin, lib, lib64, usr, etc, home, tmp, var, opt and share directories.\n- Optional removable microSD directory grant through Android Storage Access Framework; the persisted tree URI is retained and the card may be unavailable when removed.\n- Host command registry for terminal-permit storage|microsd and open-source.\n- Third-party license inventory in THIRD_PARTY_NOTICES.md.
+- Android application module and Gradle Wrapper.
+- Native ABI targets restricted to arm64-v8a (AArch64) and x86_64, with ABI-specific APK splits.
+- Private userspace root under Context.filesDir, with bin, lib, lib64, usr, etc, home, tmp, var, opt and share directories.
+- Optional removable microSD directory grant through Android Storage Access Framework; the persisted tree URI is retained and the card may be unavailable when removed.
+- Host command registry for terminal-permit storage|microsd and open-source.
+- Isolated userspace package manager foundation under files/opt/packages, with bounded ZIP extraction, path traversal checks, staging and rollback.
+- Third-party license inventory in THIRD_PARTY_NOTICES.md.
 - One Dark color palette and terminal-first screen scaffold.
 - Extra terminal-key row.
 - Session drawer opened by swiping from the left edge.
 - Session creation, selection and closing UI state.
 - Native CMake/JNI scaffold.
-- Unit test for the application identity.
+- Unit tests for application identity, license catalog and package manager.
 - CI builds debug and release APKs, runs unit tests and lint, and uploads APK and report artifacts.
+
+The package manager currently installs isolated package directories under files/opt/packages. It does not yet activate package executables into the shared files/bin or library search paths. That activation layer will be added with the shell and runtime loader integration.
 
 The terminal screen and session list are currently UI scaffolding. A real PTY, shell process, libvterm integration, terminal input/output, scrollback and session persistence have not yet been implemented.
 
