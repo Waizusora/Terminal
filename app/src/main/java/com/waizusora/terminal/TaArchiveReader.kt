@@ -40,7 +40,8 @@ internal object TaArchiveReader {
             TarArchiveInputStream(gzip).use { tar ->
                 while (true) {
                     val entry = tar.nextTarEntry ?: break
-                    val name = entry.name
+                    val rawName = entry.name
+                    val name = if (entry.isDirectory) rawName.removeSuffix("/") else rawName
                     require(name.isNotBlank() && !name.startsWith("/") && !name.startsWith("\\\\")) {
                         "Invalid TA archive path"
                     }
