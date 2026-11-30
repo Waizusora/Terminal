@@ -22,7 +22,11 @@ class TerminalStorage(private val activity: Activity) {
     private fun directory(name: String): File =
         File(root, name).apply { check(isDirectory || mkdirs()) { "Cannot create $absolutePath" } }
 
-    fun beginMicroSdSelection(requestCode: Int) {
+    fun beginStorageSelection() = beginTreeSelection(REQUEST_STORAGE)
+
+    fun beginMicroSdSelection() = beginTreeSelection(REQUEST_MICRO_SD)
+
+    private fun beginTreeSelection(requestCode: Int) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
@@ -32,7 +36,13 @@ class TerminalStorage(private val activity: Activity) {
         activity.startActivityForResult(intent, requestCode)
     }
 
-    fun persistMicroSdGrant(resultCode: Int, data: Intent?) {
+    fun persistStorageGrant(resultCode: Int, data: Intent?) =
+        persistTreeGrant(resultCode, data, KEY_STORAGE_TREE)
+
+    fun persistMicroSdGrant(resultCode: Int, data: Intent?) =
+        persistTreeGrant(resultCode, data, KEY_MICRO_SD_TREE)
+
+    private fun persistTreeGrant(resultCode: Int, data: Intent?, preferenceKey: String) {
         if (resultCode != Activity.RESULT_OK) return
         val uri: Uri = data?.data ?: return
         val flags =
@@ -49,18 +59,24 @@ class TerminalStorage(private val activity: Activity) {
         if (flags == 0) return
         activity.contentResolver.takePersistableUriPermission(uri, flags)
         activity.getSharedPreferences(PREFERENCES, Activity.MODE_PRIVATE)
-            .edit().putString(KEY_MICRO_SD_TREE, uri.toString()).apply()
+            .edit().putString(preferenceKey, uri.toString()).apply()
     }
 
-    fun microSdRoot(): Uri? {
+    fun storageRoot(): Uri? = storedTree(KEY_STORAGE_TREE)
+
+    fun microSdRoot(): Uri? = storedTree(KEY_MICRO_SD_TREE)
+
+    private fun storedTree(key: String): Uri? {
         val value = activity.getSharedPreferences(PREFERENCES, Activity.MODE_PRIVATE)
-            .getString(KEY_MICRO_SD_TREE, null) ?: return null
+            .getString(key, null) ?: return null
         return runCatching { Uri.parse(value) }.getOrNull()
     }
 
     companion object {
+        const val REQUEST_STORAGE = 0x5453
         const val REQUEST_MICRO_SD = 0x544D
         private const val PREFERENCES = "terminal_storage"
+        private const val KEY_STORAGE_TREE = "storage_tree_uri"
         private const val KEY_MICRO_SD_TREE = "micro_sd_tree_uri"
     }
 }
