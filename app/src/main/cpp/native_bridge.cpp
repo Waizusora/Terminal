@@ -11,8 +11,13 @@
 #include <sys/wait.h>
 #include <termios.h>
 #include <unistd.h>
+#include <mutex>
+#include <unordered_map>
 
 namespace {
+std::mutex child_mutex;
+std::unordered_map<int, pid_t> child_processes;
+
 void throw_io(JNIEnv* env, const char* operation) {
     const int error = errno;
     std::string message(operation);
@@ -111,6 +116,10 @@ Java_com_waizusora_terminal_NativeBridge_nativeStart(
         _exit(127);
     }
 
+    {
+        std::lock_guard<std::mutex> lock(child_mutex);
+        child_processes[master] = child;
+    }
     return master;
 }
 
@@ -126,8 +135,7 @@ Java_com_waizusora_terminal_NativeBridge_nativeRead(
     do {
         count = read(fd, bytes, static_cast<size_t>(capacity));
     } while (count < 0 && errno == EINTR);
-    if (count > 0) env->ReleaseByteArrayRegion(destination, 0, static_cast<jsize>(count), bytes);
-    env->ReleaseByteArrayElements(destination, bytes, JNI_ABORT);
+    env->ReleaseByteArrayElements(destination, bytes, count > 0 ? 0 : JNI_ABORT);
     if (count < 0 && (errno == EIO || errno == EBADF)) return -1;
     return static_cast<jint>(count);
 }
@@ -168,5 +176,20 @@ Java_com_waizusora_terminal_NativeBridge_nativeResize(
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_waizusora_terminal_NativeBridge_nativeClose(JNIEnv*, jobject, jint fd) {
-    if (fd >= 0) close(fd);
+    if (fd < 0) return;
+    pid_t child = -1;
+    {
+        std::lock_guard<std::mutex> lock(child_mutex);
+        const auto found = child_processes.find(fd);
+        if (found != child_processes.end()) {
+            child = found->second;
+            child_processes.erase(found);
+        }
+    }
+    close(fd);
+    if (child > 0) {
+        kill(-child, SIGHUP);
+        int status = 0;
+        while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+    }
 }
