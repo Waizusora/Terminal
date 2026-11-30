@@ -45,6 +45,9 @@ class UserspaceRuntimeManager(private val filesRoot: File) {
                     append("version=").append(version).append('\n')
                     append("depends=").append(dependencies.sorted().joinToString(",")).append('\n')
                     append("conflicts=").append(conflicts.sorted().joinToString(",")).append('\n')
+                    dependencyConstraints.toSortedMap().forEach { (dependencyId, constraint) ->
+                        append("requires.").append(dependencyId).append('=').append(constraint).append('\n')
+                    }
                     append("files=").append(count).append('\n')
                     append("format=2\n")
                 },
