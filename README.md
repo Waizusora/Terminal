@@ -21,7 +21,7 @@ A native Android terminal emulator with an isolated userspace and a lightweight 
 - Multiple independent terminal sessions, each with its own PTY process.
 - One Dark interface and an on-screen row for terminal control keys.
 
-PTY output is parsed by a pinned libvterm 0.3.3 screen instance per session. The current Android view displays the parsed text snapshot; cell-level foreground/background colors, cursor painting, scrollback integration, and direct character-by-character keyboard input are still being implemented. The command-entry field remains line-oriented at this stage.
+PTY output is parsed by a pinned libvterm 0.3.3 screen instance per session. The Android Canvas renderer draws terminal cells with foreground/background colors, bold, italic, underline, strike-through, wide-cell spacing, and a visible cursor outline using the One Dark palette for default colors. Each session keeps its own screen grid and resizes with the view. Scrollback integration, cursor visibility/blink state, full combining-mark shaping, and direct character-by-character keyboard input are not implemented yet; the command-entry field remains line-oriented.
 
 ## TA package manager
 
