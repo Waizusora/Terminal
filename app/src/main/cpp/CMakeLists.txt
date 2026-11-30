@@ -1,19 +1,17 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(terminal_native LANGUAGES C CXX)
 
-include(FetchContent)
-FetchContent_Declare(
-    libvterm_source
-    GIT_REPOSITORY https://github.com/neovim/libvterm.git
-    GIT_TAG 934bc2fbf21800ac3458a499df8820ca5fb45fd3
-    GIT_SHALLOW FALSE
-)
-FetchContent_GetProperties(libvterm_source)
-if(NOT libvterm_source_POPULATED)
-    FetchContent_Populate(libvterm_source)
-endif()
+# Terminal-owned C modules use C17 by default. Vendored libvterm is
+# deliberately compiled against its upstream C99 baseline.
+set(CMAKE_C_STANDARD 17)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
 
-set(LIBVTERM_DIR ${libvterm_source_SOURCE_DIR})
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+set(LIBVTERM_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libvterm)
 add_library(vterm STATIC
     ${LIBVTERM_DIR}/src/encoding.c
     ${LIBVTERM_DIR}/src/keyboard.c
@@ -26,8 +24,9 @@ add_library(vterm STATIC
     ${LIBVTERM_DIR}/src/vterm.c
 )
 set_target_properties(vterm PROPERTIES
-    C_STANDARD 11
+    C_STANDARD 99
     C_STANDARD_REQUIRED ON
+    C_EXTENSIONS OFF
     POSITION_INDEPENDENT_CODE ON
 )
 target_include_directories(vterm PUBLIC ${LIBVTERM_DIR}/include)

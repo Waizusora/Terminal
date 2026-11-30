@@ -21,7 +21,14 @@ A native Android terminal emulator with an isolated userspace and a lightweight 
 - Multiple independent terminal sessions, each with its own PTY process.
 - One Dark interface and an on-screen row for terminal control keys.
 
-PTY output is parsed by a pinned libvterm 0.3.3 screen instance per session. The Android Canvas renderer draws terminal cells with foreground/background colors, bold, italic, underline, strike-through, wide-cell spacing, and a blinking block cursor using the One Dark palette for default colors. Each session keeps its own screen grid and resizes with the view. Scrollback integration, terminal-controlled cursor visibility, and full combining-mark shaping are not implemented yet. Android IME text is forwarded incrementally to the PTY, with suffix backspace and host-side buffering for `ta`, `terminal-permit`, and `open-source` commands. IME composing text is held until committed. Extra-key Ctrl/Alt modifiers and physical keyboard Ctrl/Alt combinations are encoded by a session-local input encoder. Physical Escape, Tab, arrows, Home/End, and Page Up/Down are routed to the PTY, including xterm-style modified navigation sequences. Physical dead-key composition remains delegated to Android. Switching or creating a session clears the shared command-entry buffer.
+PTY output is parsed by a vendored upstream libvterm 0.3.3 screen instance per session. The Android Canvas renderer draws terminal cells with foreground/background colors, bold, italic, underline, strike-through, wide-cell spacing, and a blinking block cursor using the One Dark palette for default colors. Each session keeps its own screen grid and resizes with the view. Scrollback integration, terminal-controlled cursor visibility, and full combining-mark shaping are not implemented yet. Android IME text is forwarded incrementally to the PTY, with suffix backspace and host-side buffering for `ta`, `terminal-permit`, and `open-source` commands. IME composing text is held until committed. Extra-key Ctrl/Alt modifiers and physical keyboard Ctrl/Alt combinations are encoded by a session-local input encoder. Physical Escape, Tab, arrows, Home/End, and Page Up/Down are routed to the PTY, including xterm-style modified navigation sequences. Physical dead-key composition remains delegated to Android. Switching or creating a session clears the shared command-entry buffer.
+
+## Native terminal engine
+
+- **libvterm:** upstream 0.3.3 source is vendored under `app/src/main/cpp/third_party/libvterm`; no FetchContent or build-time network fetch is required.
+- **C language policy:** vendored libvterm is compiled as C99 to preserve its upstream language baseline. New Terminal-owned C modules default to C17.
+- **C++ language policy:** the JNI/native runtime uses C++20.
+- **Provenance:** see `app/src/main/cpp/third_party/libvterm/UPSTREAM.md` for source origin, imported mirror snapshot, license, and update policy.
 
 ## TA package manager
 
@@ -51,10 +58,11 @@ The private userspace is stored under `Context.filesDir`. Removable storage sele
 ## Technology
 
 - Kotlin and Android native Views.
+- C17 for new Terminal-owned C modules.
 - C++20, Android NDK, CMake, and JNI.
 - POSIX PTY process backend.
 - Apache Commons Compress for TAR/PAX archive parsing (Apache-2.0).
-- libvterm 0.3.3 (MIT), pinned to neovim/libvterm commit `934bc2fbf21800ac3458a499df8820ca5fb45fd3`, parses VT output.
+- libvterm 0.3.3 (MIT), vendored from the upstream source mirror; see its provenance record.
 - Zsh, Oh My Zsh, and uutils are optional/future userspace components, not bundled by this app yet.
 
 ## Build
