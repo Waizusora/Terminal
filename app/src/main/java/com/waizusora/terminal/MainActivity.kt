@@ -228,6 +228,7 @@ class MainActivity : Activity() {
         val session = TerminalSession(nextSessionId++, pty, TerminalEmulator())
         sessions += session
         activeSessionId = session.id
+        resetInputBuffer()
         startReader(session)
         refreshDrawer()
         if (::outputView.isInitialized) {
