@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Keep the complete terminal mark inside the adaptive-icon safe zone. -->
+    <path
+        android:fillColor="#171B26"
+        android:strokeColor="#8290B5"
+        android:strokeWidth="2.8"
+        android:pathData="M32,31 H76 C80.4,31 84,34.6 84,39 V69 C84,73.4 80.4,77 76,77 H32 C27.6,77 24,73.4 24,69 V39 C24,34.6 27.6,31 32,31 Z" />
+    <path
+        android:fillColor="#252A38"
+        android:pathData="M32,31 H76 C80.4,31 84,34.6 84,39 V43 H24 V39 C24,34.6 27.6,31 32,31 Z" />
+    <path
+        android:fillColor="#E06C75"
+        android:pathData="M34,37 m-2.1,0 a2.1,2.1 0,1 0,4.2 0 a2.1,2.1 0,1 0,-4.2 0" />
+    <path
+        android:fillColor="#E5C07B"
+        android:pathData="M41,37 m-2.1,0 a2.1,2.1 0,1 0,4.2 0 a2.1,2.1 0,1 0,-4.2 0" />
+    <path
+        android:fillColor="#98C379"
+        android:pathData="M48,37 m-2.1,0 a2.1,2.1 0,1 0,4.2 0 a2.1,2.1 0,1 0,-4.2 0" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#E6E9F2"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M42,51 L50,58 L42,65" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#E6E9F2"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:pathData="M57,65 H67" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#6554E8"
+        android:strokeWidth="1.2"
+        android:pathData="M32,31 H76 C80.4,31 84,34.6 84,39 V69 C84,73.4 80.4,77 76,77 H32 C27.6,77 24,73.4 24,69 V39 C24,34.6 27.6,31 32,31 Z" />
+</vector>
