@@ -9,6 +9,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.KeyCharacterMap
 import android.view.MotionEvent
 import android.view.View
 import android.text.Editable
@@ -61,6 +63,46 @@ class MainActivity : Activity() {
     private var lastInputText = ""
     private var forwardedInput = false
     private var suppressInputWatcher = false
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val session = sessions.firstOrNull { it.id == activeSessionId }
+            ?: return super.dispatchKeyEvent(event)
+        val terminalKey = when (event.keyCode) {
+            KeyEvent.KEYCODE_ESCAPE -> "ESC"
+            KeyEvent.KEYCODE_TAB -> "TAB"
+            KeyEvent.KEYCODE_DPAD_UP -> "UP"
+            KeyEvent.KEYCODE_DPAD_DOWN -> "DOWN"
+            KeyEvent.KEYCODE_DPAD_LEFT -> "LEFT"
+            KeyEvent.KEYCODE_DPAD_RIGHT -> "RIGHT"
+            KeyEvent.KEYCODE_MOVE_HOME -> "HOME"
+            KeyEvent.KEYCODE_MOVE_END -> "END"
+            KeyEvent.KEYCODE_PAGE_UP -> "PGUP"
+            KeyEvent.KEYCODE_PAGE_DOWN -> "PGDN"
+            else -> null
+        }
+        if (terminalKey != null) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                session.inputEncoder.encodePhysicalKey(
+                    terminalKey, event.isCtrlPressed, event.isAltPressed
+                )?.let(session.pty::write)
+            }
+            return true
+        }
+
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            (event.isCtrlPressed || event.isAltPressed)) {
+            val unicode = event.unicodeChar
+            // Dead-key events are left to Android's input method composition.
+            if (unicode > 0 && unicode and KeyCharacterMap.COMBINING_ACCENT == 0) {
+                val text = String(Character.toChars(unicode))
+                session.inputEncoder.encodePhysicalText(
+                    text, event.isCtrlPressed, event.isAltPressed
+                ).let(session.pty::write)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
