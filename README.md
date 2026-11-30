@@ -1,6 +1,6 @@
 # Terminal
 
-A native Android terminal emulator focused on a clean, keyboard-first command-line experience.
+A native Android terminal emulator with an isolated userspace and a lightweight package manager.
 
 ## Project identity
 
@@ -10,32 +10,52 @@ A native Android terminal emulator focused on a clean, keyboard-first command-li
 - Primary branch: main
 - Application source license: MIT
 
+## Supported runtime
+
+- Android ABIs: arm64-v8a (AArch64) and x86_64 only.
+- Private userspace root: `Context.filesDir`.
+- Standard directories: `bin`, `lib`, `lib64`, `usr`, `etc`, `home`, `tmp`, `var`, `opt`, and `share`.
+- Native shell process attached through a POSIX PTY.
+- Shell selection: `files/bin/zsh` when present; otherwise Android `/system/bin/sh`.
+- Shell environment exports `PREFIX`, `HOME`, `TMPDIR`, `TERM`, and a userspace-first `PATH`.
+- Multiple independent terminal sessions, each with its own PTY process.
+- One Dark interface and an on-screen row for terminal control keys.
+
+The current screen uses a scrollback text view and a command-entry field. It is an initial PTY integration, not yet a complete VT100/xterm screen emulator: full-screen TUI applications, cursor-addressed rendering, color escape sequences, and interactive character-by-character input still require the libvterm renderer and input pipeline.
+
+## TA package manager
+
+The `.ta` format is gzip-compressed POSIX/PAX TAR with:
+
+- `+MANIFEST`: UTF-8 key/value package metadata.
+- `+CHECKSUMS`: sorted SHA-256 checksums for every payload file.
+- `data/`: package payload rooted at the userspace prefix.
+
+The reader validates package identity, SemVer, architecture, dependencies, conflicts, archive paths, entry types, payload size limits, and SHA-256 checksums before promotion. Installation uses a staging directory and rollback-safe promotion. Format 1 does not run package scripts and rejects links and special files.
+
+Commands are routed to the Android host from the terminal input:
+
+    ta install ./package.ta
+    ta list
+    ta info package-id
+    ta activate package-id
+    ta deactivate package-id
+    ta remove package-id
+
+A successful install attempts to activate the package. Activation creates tracked symbolic links for executable and shared-library directories; it never overwrites an existing runtime path. Dependencies are activated in dependency order. Removing or deactivating a package is refused when active or installed dependents require it.
+
+## Android storage
+
+The private userspace is stored under `Context.filesDir`. Removable storage selection uses Android's Storage Access Framework and persists the granted tree URI. SAF access is document-provider access; it is not a direct POSIX mount into the shell filesystem.
+
 ## Technology
 
-- Kotlin with Android Gradle Plugin built-in Kotlin support.
-- Android native Views and Canvas for the initial interface.
-- C++20, Android NDK and CMake for native components.
-- JNI boundary between Kotlin and native code.
-- libvterm is the planned terminal emulation engine.
-- Zsh, Oh My Zsh and uutils are planned userspace components.
-
-## Current foundation
-
-- Android application module and Gradle Wrapper.
-- Native ABI targets restricted to arm64-v8a (AArch64) and x86_64 using NDK ABI filters.
-- Private userspace root under Context.filesDir, with bin, lib, lib64, usr, etc, home, tmp, var, opt and share directories.
-- Optional removable microSD directory grant through Android Storage Access Framework.
-- Host command registry for terminal-permit storage|microsd and open-source.
-- Isolated userspace package manager under files/opt/packages, with bounded ZIP extraction, path traversal checks, staging and rollback.
-- Runtime Activation Layer maps package bin/usr/bin and lib/lib64/usr/lib files into the shared runtime directories using tracked symbolic links. Existing files are never overwritten.
-- Third-party license inventory in THIRD_PARTY_NOTICES.md.
-- One Dark color palette and terminal-first screen scaffold.
-- Extra terminal-key row and session drawer UI.
-- Native CMake/JNI scaffold.
-- Unit tests for application identity, license catalog, package installation and runtime activation.
-- CI builds debug and release APKs, runs unit tests and lint, and uploads APK and report artifacts.
-
-Runtime package installation and activation are library foundations only. They are not yet exposed as shell commands because the PTY and shell process have not been implemented. The package manager does not yet resolve dependencies or configure the dynamic linker's search path automatically.
+- Kotlin and Android native Views.
+- C++20, Android NDK, CMake, and JNI.
+- POSIX PTY process backend.
+- Apache Commons Compress for TAR/PAX archive parsing (Apache-2.0).
+- libvterm is the planned terminal screen-state engine.
+- Zsh, Oh My Zsh, and uutils are optional/future userspace components, not bundled by this app yet.
 
 ## Build
 
@@ -43,13 +63,16 @@ Requirements: JDK 17, Android SDK Platform 36, Android NDK 28.2.13676358 and CMa
 
     ./gradlew testDebugUnitTest lintDebug assembleDebug
 
+CI runs unit tests, lint, Debug and Release builds, and uploads APK and report artifacts.
+
 ## CI signing
 
-GitHub Actions uses the four optional repository secrets below for release signing:
-- ANDROID_KEYSTORE_BASE64
-- ANDROID_KEY_ALIAS
-- ANDROID_KEYSTORE_PASSWORD
-- ANDROID_KEY_PASSWORD
+GitHub Actions uses these optional repository secrets for release signing:
+
+- `ANDROID_KEYSTORE_BASE64`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_PASSWORD`
 
 When all four are absent, CI creates a temporary test keystore for that run. Partial configuration fails the job. The temporary key must not be used for distribution.
 
