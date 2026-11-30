@@ -14,10 +14,34 @@
 #include <unistd.h>
 #include <mutex>
 #include <unordered_map>
+#include <memory>
+#include <vector>
+#include <sstream>
+#include <vterm.h>
 
 namespace {
 std::mutex child_mutex;
 std::unordered_map<int, pid_t> child_processes;
+
+struct TerminalScreen {
+    VTerm* term = nullptr;
+    VTermScreen* screen = nullptr;
+    std::mutex mutex;
+    int rows = 24;
+    int columns = 80;
+    ~TerminalScreen() {
+        if (term != nullptr) vterm_free(term);
+    }
+};
+std::mutex screen_map_mutex;
+std::unordered_map<jlong, std::shared_ptr<TerminalScreen>> terminal_screens;
+jlong next_screen_id = 1;
+
+std::shared_ptr<TerminalScreen> find_screen(jlong id) {
+    std::lock_guard<std::mutex> lock(screen_map_mutex);
+    const auto found = terminal_screens.find(id);
+    return found == terminal_screens.end() ? nullptr : found->second;
+}
 
 void throw_io(JNIEnv* env, const char* operation) {
     const int error = errno;
@@ -208,4 +232,92 @@ Java_com_waizusora_terminal_NativeBridge_nativeClose(JNIEnv*, jobject, jint fd) 
             while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
         }
     }
+}
+
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_waizusora_terminal_NativeBridge_nativeScreenCreate(
+    JNIEnv* env, jobject, jint rows, jint columns) {
+    if (rows < 1 || columns < 1 || rows > 500 || columns > 500) {
+        errno = EINVAL;
+        throw_io(env, "nativeScreenCreate");
+        return 0;
+    }
+    auto state = std::make_shared<TerminalScreen>();
+    state->rows = rows;
+    state->columns = columns;
+    state->term = vterm_new(rows, columns);
+    if (state->term == nullptr) {
+        errno = ENOMEM;
+        throw_io(env, "vterm_new");
+        return 0;
+    }
+    vterm_set_utf8(state->term, 1);
+    state->screen = vterm_obtain_screen(state->term);
+    vterm_screen_set_damage_merge(state->screen, VTERM_DAMAGE_ROW);
+    vterm_screen_enable_altscreen(state->screen, 1);
+    std::lock_guard<std::mutex> lock(screen_map_mutex);
+    const jlong id = next_screen_id++;
+    terminal_screens.emplace(id, std::move(state));
+    return id;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_waizusora_terminal_NativeBridge_nativeScreenFeed(
+    JNIEnv* env, jobject, jlong id, jbyteArray data) {
+    auto state = find_screen(id);
+    if (!state || data == nullptr) return -1;
+    const jsize length = env->GetArrayLength(data);
+    jbyte* bytes = env->GetByteArrayElements(data, nullptr);
+    if (bytes == nullptr) return -1;
+    size_t consumed = 0;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        consumed = vterm_input_write(state->term,
+            reinterpret_cast<const char*>(bytes), static_cast<size_t>(length));
+        vterm_screen_flush_damage(state->screen);
+    }
+    env->ReleaseByteArrayElements(data, bytes, JNI_ABORT);
+    return static_cast<jint>(consumed);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_waizusora_terminal_NativeBridge_nativeScreenSnapshot(
+    JNIEnv* env, jobject, jlong id) {
+    auto state = find_screen(id);
+    if (!state) return env->NewStringUTF("");
+    std::string output;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        output.reserve(static_cast<size_t>(state->rows) *
+                       (static_cast<size_t>(state->columns) + 1));
+        std::vector<char> line(static_cast<size_t>(state->columns) * 4 + 16);
+        for (int row = 0; row < state->rows; ++row) {
+            VTermRect rect{row, row + 1, 0, state->columns};
+            const size_t count = vterm_screen_get_text(
+                state->screen, line.data(), line.size(), rect);
+            output.append(line.data(), count);
+            if (row + 1 < state->rows) output.push_back('\\n');
+        }
+    }
+    return env->NewStringUTF(output.c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_waizusora_terminal_NativeBridge_nativeScreenResize(
+    JNIEnv* env, jobject, jlong id, jint rows, jint columns) {
+    auto state = find_screen(id);
+    if (!state || rows < 1 || columns < 1 || rows > 500 || columns > 500) return;
+    std::lock_guard<std::mutex> lock(state->mutex);
+    state->rows = rows;
+    state->columns = columns;
+    vterm_set_size(state->term, rows, columns);
+    vterm_screen_flush_damage(state->screen);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_waizusora_terminal_NativeBridge_nativeScreenDestroy(
+    JNIEnv*, jobject, jlong id) {
+    std::lock_guard<std::mutex> lock(screen_map_mutex);
+    terminal_screens.erase(id);
 }
