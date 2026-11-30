@@ -175,15 +175,14 @@ class MainActivity : Activity() {
                     val removed = previous.substring(common)
                     val inserted = current.substring(common)
                     if (removed.isNotEmpty()) {
-                        if (common == previous.length) {
+                        if (current.length == common) {
                             val count = removed.codePointCount(0, removed.length)
                             repeat(count) { sendRawInput("\u007f") }
                         } else {
                             sendRawInput("\u0015")
                             sendInputText(current)
                         }
-                    }
-                    if (inserted.isNotEmpty() && (removed.isEmpty() || common == previous.length)) {
+                    } else if (inserted.isNotEmpty()) {
                         sendInputText(inserted)
                     }
                 }
@@ -333,6 +332,11 @@ class MainActivity : Activity() {
     }
 
     private fun sendTerminalKey(key: String) {
+        if (key in setOf("~", "/", "-")) {
+            commandInput.append(key)
+            commandInput.requestFocus()
+            return
+        }
         if (key == "CTRL") {
             ctrlModifier = !ctrlModifier
             return
