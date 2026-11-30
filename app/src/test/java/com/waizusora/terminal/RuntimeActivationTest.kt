@@ -1,5 +1,6 @@
 package com.waizusora.terminal
 
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.zip.ZipEntry
