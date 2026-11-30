@@ -22,7 +22,28 @@ class TerminalScreenView(context: Context) : View(context) {
     private var gridColumns = 80
     private var notifiedRows = 0
     private var notifiedColumns = 0
+    private var cursorBlinkOn = true
+    private val cursorBlink = object : Runnable {
+        override fun run() {
+            if (!isAttachedToWindow) return
+            cursorBlinkOn = !cursorBlinkOn
+            invalidate()
+            postDelayed(this, 530L)
+        }
+    }
     var onGridChanged: ((rows: Int, columns: Int) -> Unit)? = null
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        removeCallbacks(cursorBlink)
+        cursorBlinkOn = true
+        postDelayed(cursorBlink, 530L)
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(cursorBlink)
+        super.onDetachedFromWindow()
+    }
 
     fun currentGrid(): Pair<Int, Int> = Pair(notifiedRows.coerceAtLeast(1), notifiedColumns.coerceAtLeast(1))
 
@@ -113,11 +134,30 @@ class TerminalScreenView(context: Context) : View(context) {
         val cursorRow = screen[2]
         val cursorColumn = screen[3]
         val cursorVisible = screen[4] != 0
-        if (cursorVisible && cursorRow in 0 until rows && cursorColumn in 0 until columns) {
+        if (cursorVisible && cursorBlinkOn &&
+            cursorRow in 0 until rows && cursorColumn in 0 until columns) {
             val x = left + cursorColumn * cellWidth
             val y = top + cursorRow * lineHeight
-            linePaint.color = 0xFF61AFEF.toInt()
-            canvas.drawRect(x, y, x + cellWidth, y + lineHeight, linePaint)
+            val offset = 6 + (cursorRow * columns + cursorColumn) * 5
+            val codepoint = screen[offset]
+            val cursorBackground = screen[offset + 2]
+            val attributes = screen[offset + 3]
+            fillPaint.color = 0xFF61AFEF.toInt()
+            canvas.drawRect(x, y, x + cellWidth, y + lineHeight, fillPaint)
+            if (codepoint > 32 && Character.isValidCodePoint(codepoint)) {
+                val bold = (attributes and 1) != 0
+                val italic = (attributes and 2) != 0
+                val style = when {
+                    bold && italic -> Typeface.BOLD_ITALIC
+                    bold -> Typeface.BOLD
+                    italic -> Typeface.ITALIC
+                    else -> Typeface.NORMAL
+                }
+                textPaint.typeface = Typeface.create(Typeface.MONOSPACE, style)
+                textPaint.color = cursorBackground
+                canvas.drawText(String(Character.toChars(codepoint)), x,
+                    y + baselineOffset, textPaint)
+            }
         }
         textPaint.typeface = savedTypeface
         textPaint.textSize = savedSize
