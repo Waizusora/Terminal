@@ -51,11 +51,22 @@ class MainActivity : Activity() {
         window.navigationBarColor = OneDark.surface
         NativeBridge.nativeVersion()
         terminalStorage = TerminalStorage(this)
-        commandRouter = TerminalCommandRouter { target ->
-            if (target == "storage" || target == "microsd") {
-                terminalStorage.beginMicroSdSelection(TerminalStorage.REQUEST_MICRO_SD)
-            }
+        val runtimeArchitecture = when (android.os.Build.SUPPORTED_ABIS.firstOrNull()) {
+            "arm64-v8a" -> "aarch64"
+            "x86_64" -> "x86_64"
+            else -> throw IllegalStateException("Unsupported Terminal runtime architecture")
         }
+        commandRouter = TerminalCommandRouter(
+            requestPermission = { target ->
+                if (target == "storage" || target == "microsd") {
+                    terminalStorage.beginMicroSdSelection(TerminalStorage.REQUEST_MICRO_SD)
+                }
+            },
+            taCommands = TaCommandService(
+                UserspaceRuntimeManager(terminalStorage.root),
+                runtimeArchitecture
+            )
+        )
 
         val root = object : FrameLayout(this) {
             private var downX = 0f
