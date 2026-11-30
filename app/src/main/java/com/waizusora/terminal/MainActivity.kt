@@ -110,12 +110,12 @@ class MainActivity : Activity() {
             typeface = Typeface.MONOSPACE
             setPadding(dp(12), dp(10), dp(12), dp(10))
             text = ""
-            isTextSelectable = true
+            setTextIsSelectable(true)
         }
         outputScroll = ScrollView(this).apply {
             isFillViewport = true
-            addView(outputView, ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT
+            addView(outputView, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
             ))
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> resizeActiveSession() }
         }
