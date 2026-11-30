@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(terminal_native LANGUAGES CXX)
+add_library(terminal_native SHARED native_bridge.cpp)
+target_compile_features(terminal_native PRIVATE cxx_std_20)
+find_library(log-lib log)
+target_link_libraries(terminal_native ${log-lib})
