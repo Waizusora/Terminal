@@ -4,40 +4,60 @@ A native Android terminal emulator focused on a clean, keyboard-first command-li
 
 ## Project identity
 
-- **Application name:** Terminal
-- **Android application ID:** `com.waizusora.terminal`
-- **Repository:** [Waizusora/Terminal](https://github.com/Waizusora/Terminal)
-- **Primary branch:** `main`
-- **Application license:** MIT
+- Application: Terminal
+- Android application ID: com.waizusora.terminal
+- Repository: https://github.com/Waizusora/Terminal
+- Primary branch: main
+- Application source license: MIT
 
-## Direction
+## Technology
 
-The application is intended to provide a terminal-first interface rather than a Linux desktop environment.
+- Kotlin with Android Gradle Plugin built-in Kotlin support.
+- Android native Views and Canvas for the initial interface.
+- C++20, Android NDK and CMake for native components.
+- JNI boundary between Kotlin and native code.
+- libvterm is the planned terminal emulation engine.
+- Zsh, Oh My Zsh and uutils are planned userspace components.
 
-Planned foundations:
+## Current foundation
 
-- Kotlin-based Android application and UI.
-- Native PTY and process runtime.
-- [libvterm](https://github.com/neovim/libvterm) as the terminal emulation engine.
-- One Dark visual theme across the terminal and session UI.
-- Independent terminal sessions with a swipe-accessible session drawer.
-- Zsh with Oh My Zsh as the interactive shell environment.
-- uutils as a source of portable command-line utilities, subject to Android compatibility work.
+- Android application module and Gradle Wrapper.
+- One Dark color palette and terminal-first screen scaffold.
+- Extra terminal-key row.
+- Session drawer opened by swiping from the left edge.
+- Session creation, selection and closing UI state.
+- Native CMake/JNI scaffold.
+- Unit test for the application identity.
+- CI builds debug and release APKs, runs unit tests and lint, and uploads APK and report artifacts.
 
-## Interface principles
+The terminal screen and session list are currently UI scaffolding. A real PTY, shell process, libvterm integration, terminal input/output, scrollback and session persistence have not yet been implemented.
 
-- Keep the terminal as the primary full-screen surface.
-- Avoid persistent app bars, dashboards, and decorative text.
-- Use the One Dark palette consistently.
-- Provide a compact extra-key row for terminal keys commonly missing from Android keyboards.
-- Open the session drawer with a left-edge swipe.
-- Place the add-session control at the top center.
-- Name sessions `Terminal 1`, `Terminal 2`, and so on; provide a close control for each session.
+## Build
 
-## Development status
+Requirements:
 
-This repository is being initialized. The items above describe project direction and planned work; they are not claims that those features are already implemented.
+- JDK 17
+- Android SDK Platform 36
+- Android NDK 28.2.13676358
+- CMake 3.31.6
+
+Build and test:
+
+    ./gradlew testDebugUnitTest lintDebug assembleDebug
+
+The debug APK is written to app/build/outputs/apk/debug/.
+
+## CI signing
+
+GitHub Actions uses the four optional repository secrets below for release signing:
+
+- ANDROID_KEYSTORE_BASE64
+- ANDROID_KEY_ALIAS
+- ANDROID_KEYSTORE_PASSWORD
+- ANDROID_KEY_PASSWORD
+
+When all four are absent, CI creates a temporary test keystore for that run. Partial configuration fails the job. The temporary key is never committed and must not be used for distribution.
 
 ## Licensing
 
-The application source code in this repository is distributed under the MIT License. Third-party components retain their own licenses and notices. Bundled dependencies must be reviewed and documented individually; the application's MIT license does not relicense third-party code.
+The application source code in this repository is distributed under the MIT License. Third-party components retain their own licenses and notices. The Gradle Wrapper scripts and JAR retain their upstream Apache-2.0 licensing. Bundled dependencies must be reviewed and documented individually.
