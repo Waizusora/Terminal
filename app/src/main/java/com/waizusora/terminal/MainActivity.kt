@@ -229,7 +229,7 @@ class MainActivity : Activity() {
             } catch (_: Exception) {
                 // Closing a PTY interrupts its blocking reader.
             }
-        }, "terminal-reader-\${session.id}").apply {
+        }, "terminal-reader-${session.id}").apply {
             isDaemon = true
             start()
         }
