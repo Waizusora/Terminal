@@ -128,7 +128,7 @@ Java_com_waizusora_terminal_NativeBridge_nativeStart(
         setenv("HOME", home.c_str(), 1);
         setenv("PREFIX", root.c_str(), 1);
         setenv("TMPDIR", (root + "/tmp").c_str(), 1);
-        setenv("TERM", "dumb", 1);
+        setenv("TERM", "xterm-256color", 1);
         setenv("LANG", "C.UTF-8", 1);
         setenv("PATH", (root + "/bin:" + root + "/usr/bin:/system/bin:/system/xbin").c_str(), 1);
         chdir(home.c_str());
