@@ -64,7 +64,8 @@ class MainActivity : Activity() {
             },
             taCommands = TaCommandService(
                 UserspaceRuntimeManager(terminalStorage.root),
-                runtimeArchitecture
+                runtimeArchitecture,
+                terminalStorage.home
             )
         )
 
