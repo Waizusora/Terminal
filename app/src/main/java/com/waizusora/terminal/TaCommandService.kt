@@ -14,6 +14,8 @@ class TaCommandService(
             when (arguments[0]) {
                 "install" -> install(arguments.drop(1))
                 "remove" -> remove(arguments.drop(1))
+                "activate" -> activate(arguments.drop(1))
+                "deactivate" -> deactivate(arguments.drop(1))
                 "list" -> list(arguments.drop(1))
                 "info" -> info(arguments.drop(1))
                 else -> usage()
@@ -32,13 +34,31 @@ class TaCommandService(
             "TA package filename must end with .ta"
         }
         val installed = archive.inputStream().use { runtime.installTa(it, architecture) }
-        return "Installed ${installed.id} (${readMetadata(installed.directory)["version"] ?: "unknown"})."
+        val version = readMetadata(installed.directory)["version"] ?: "unknown"
+        val activation = runCatching { runtime.activate(installed.id) }
+        return if (activation.isSuccess) {
+            "Installed and activated ${installed.id} ($version); linked ${activation.getOrThrow().linkedFiles} runtime file(s)."
+        } else {
+            "Installed ${installed.id} ($version), but activation failed: ${activation.exceptionOrNull()?.message ?: "unknown error"}"
+        }
     }
 
     private fun remove(arguments: List<String>): String {
         if (arguments.size != 1) return "Usage: ta remove <package-id>"
         val removed = runtime.uninstall(arguments.single())
         return if (removed) "Removed ${arguments.single()}." else "Package is not installed: ${arguments.single()}"
+    }
+
+    private fun activate(arguments: List<String>): String {
+        if (arguments.size != 1) return "Usage: ta activate <package-id>"
+        val result = runtime.activate(arguments.single())
+        return "Activated ${result.packageId}; linked ${result.linkedFiles} runtime file(s)."
+    }
+
+    private fun deactivate(arguments: List<String>): String {
+        if (arguments.size != 1) return "Usage: ta deactivate <package-id>"
+        val removed = runtime.deactivate(arguments.single())
+        return if (removed) "Deactivated ${arguments.single()}." else "Package is not active: ${arguments.single()}"
     }
 
     private fun list(arguments: List<String>): String {
@@ -78,5 +98,5 @@ class TaCommandService(
         }
 
     private fun usage(): String =
-        "Usage: ta install <file.ta> | ta remove <package-id> | ta list | ta info <package-id>"
+        "Usage: ta install <file.ta> | ta activate <package-id> | ta deactivate <package-id> | ta remove <package-id> | ta list | ta info <package-id>"
 }
