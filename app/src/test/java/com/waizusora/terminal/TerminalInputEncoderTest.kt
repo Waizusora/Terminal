@@ -90,4 +90,43 @@ class TerminalInputEncoderTest {
         assertEquals("", encoder.encodeText(""))
         assertTrue(encoder.ctrlEnabled)
     }
+
+    @Test
+    fun physicalNavigationUsesUnmodifiedSequences() {
+        val encoder = TerminalInputEncoder()
+        assertEquals("\u001b[A", encoder.encodePhysicalKey("UP", false, false))
+        assertEquals("\u001b[D", encoder.encodePhysicalKey("LEFT", false, false))
+        assertEquals("\u001b[5~", encoder.encodePhysicalKey("PGUP", false, false))
+        assertEquals("\u001b[6~", encoder.encodePhysicalKey("PGDN", false, false))
+        assertNull(encoder.encodePhysicalKey("F1", false, false))
+    }
+
+    @Test
+    fun physicalNavigationPreservesCtrlAndAltModifiers() {
+        val encoder = TerminalInputEncoder()
+        assertEquals("\u001b[1;5A", encoder.encodePhysicalKey("UP", true, false))
+        assertEquals("\u001b[1;3D", encoder.encodePhysicalKey("LEFT", false, true))
+        assertEquals("\u001b[1;7C", encoder.encodePhysicalKey("RIGHT", true, true))
+        assertEquals("\u001b[1;7Z", encoder.encodePhysicalKey("TAB", true, true))
+    }
+
+    @Test
+    fun physicalCtrlAndAltTextDoesNotChangeStickyModifierState() {
+        val encoder = TerminalInputEncoder()
+        encoder.toggleCtrl()
+        assertEquals("\u0003", encoder.encodePhysicalText("c", true, false))
+        assertTrue(encoder.ctrlEnabled)
+        assertEquals("\u001bA", encoder.encodePhysicalText("A", false, true))
+        assertTrue(encoder.ctrlEnabled)
+        encoder.clearModifiers()
+        assertFalse(encoder.ctrlEnabled)
+    }
+
+    @Test
+    fun physicalTextPreservesUnicodeAndControlCharacters() {
+        val encoder = TerminalInputEncoder()
+        assertEquals("日本語🙂", encoder.encodePhysicalText("日本語🙂", true, false))
+        assertEquals("\u0003", encoder.encodePhysicalText("\u0003", true, false))
+        assertEquals("\u001b🙂", encoder.encodePhysicalText("🙂", false, true))
+    }
 }
