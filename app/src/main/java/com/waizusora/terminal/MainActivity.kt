@@ -341,20 +341,28 @@ class MainActivity : Activity() {
             altModifier = !altModifier
             return
         }
+
+        // xterm modifier parameter: 1 + Alt(2) + Ctrl(4).
+        // This preserves modifier semantics for navigation keys instead of
+        // silently discarding Ctrl when an arrow key is pressed.
+        val modifier = 1 + (if (altModifier) 2 else 0) +
+            (if (ctrlModifier) 4 else 0)
         val sequence = when (key) {
             "ESC" -> "\u001b"
-            "TAB" -> "\t"
-            "↑" -> "\u001b[A"
-            "↓" -> "\u001b[B"
-            "→" -> "\u001b[C"
-            "←" -> "\u001b[D"
-            "HOME" -> "\u001b[H"
-            "END" -> "\u001b[F"
-            "PGUP" -> "\u001b[5~"
-            "PGDN" -> "\u001b[6~"
+            "TAB" -> if (ctrlModifier || altModifier) {
+                "\u001b[1;${modifier}Z"
+            } else "\t"
+            "↑" -> if (modifier == 1) "\u001b[A" else "\u001b[1;${modifier}A"
+            "↓" -> if (modifier == 1) "\u001b[B" else "\u001b[1;${modifier}B"
+            "→" -> if (modifier == 1) "\u001b[C" else "\u001b[1;${modifier}C"
+            "←" -> if (modifier == 1) "\u001b[D" else "\u001b[1;${modifier}D"
+            "HOME" -> if (modifier == 1) "\u001b[H" else "\u001b[1;${modifier}H"
+            "END" -> if (modifier == 1) "\u001b[F" else "\u001b[1;${modifier}F"
+            "PGUP" -> if (modifier == 1) "\u001b[5~" else "\u001b[5;${modifier}~"
+            "PGDN" -> if (modifier == 1) "\u001b[6~" else "\u001b[6;${modifier}~"
             else -> key
         }
-        sendRawInput((if (altModifier) "\u001b" else "") + sequence)
+        sendRawInput(sequence)
         altModifier = false
         ctrlModifier = false
     }
