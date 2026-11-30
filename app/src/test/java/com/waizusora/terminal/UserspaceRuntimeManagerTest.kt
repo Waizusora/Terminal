@@ -18,7 +18,15 @@ class UserspaceRuntimeManagerTest {
             val installed = manager.install("toybox", zip("bin/toybox" to "binary", "share/doc/readme" to "docs"))
             assertTrue(java.io.File(installed.directory, "bin/toybox").isFile)
             assertEquals(listOf("toybox"), manager.listInstalled().map { it.id })
+
+            val activation = manager.activate("toybox")
+            assertEquals(1, activation.linkedFiles)
+            val runtimeCommand = java.io.File(root, "bin/toybox")
+            assertTrue(Files.isSymbolicLink(runtimeCommand.toPath()))
+
             assertTrue(manager.uninstall("toybox"))
+            assertFalse(runtimeCommand.exists())
+            assertFalse(Files.isSymbolicLink(runtimeCommand.toPath()))
             assertTrue(manager.listInstalled().isEmpty())
         } finally { root.deleteRecursively() }
     }
