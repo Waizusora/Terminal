@@ -109,14 +109,7 @@ class MainActivity : Activity() {
         }
         outputView = TerminalScreenView(this).apply {
             setPadding(dp(10), dp(8), dp(10), dp(8))
-            onGridChanged = { rows, columns ->
-                sessions.firstOrNull { it.id == activeSessionId }?.let { session ->
-                    runCatching {
-                        session.pty.resize(rows, columns)
-                        session.emulator.resize(rows, columns)
-                    }
-                }
-            }
+            onGridChanged = { rows, columns -> resizeActiveSession(rows, columns) }
         }
         content.addView(outputView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
@@ -208,7 +201,10 @@ class MainActivity : Activity() {
         activeSessionId = session.id
         startReader(session)
         refreshDrawer()
-        if (::outputView.isInitialized) renderActiveSession()
+        if (::outputView.isInitialized) {
+            resizeActiveSession()
+            renderActiveSession()
+        }
         if (::drawer.isInitialized) closeDrawer()
     }
 
@@ -277,12 +273,23 @@ class MainActivity : Activity() {
 
     private fun resizeActiveSession() {
         if (!::outputView.isInitialized) return
-        outputView.requestLayout()
+        val grid = outputView.currentGrid()
+        resizeActiveSession(grid.first, grid.second)
+    }
+
+    private fun resizeActiveSession(rows: Int, columns: Int) {
+        sessions.firstOrNull { it.id == activeSessionId }?.let { session ->
+            runCatching {
+                session.pty.resize(rows, columns)
+                session.emulator.resize(rows, columns)
+            }
+        }
     }
 
     private fun selectSession(id: Int) {
         if (sessions.any { it.id == id }) activeSessionId = id
         refreshDrawer()
+        resizeActiveSession()
         renderActiveSession()
         closeDrawer()
     }
