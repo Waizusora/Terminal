@@ -18,7 +18,7 @@ class TerminalCommandRouter(
                 if (args.size != 2 || target !in setOf("storage", "microsd")) {
                     "Usage: terminal-permit storage|microsd"
                 } else {
-                    requestPermission(target)
+                    requestPermission(requireNotNull(target))
                     "Permission request sent to Android host."
                 }
             }
