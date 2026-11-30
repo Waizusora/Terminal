@@ -1,0 +1,127 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-build:
+    name: Validate repository and Android build
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify GitHub Actions environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_ACTIONS:-}" != "true" || -z "${GITHUB_REPOSITORY:-}" ]]; then
+            echo "::error::This CI workflow must run inside GitHub Actions."
+            exit 1
+          fi
+          echo "GitHub Actions environment detected: ${GITHUB_REPOSITORY}"
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Configure signing key
+        id: signing
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          values=(
+            "${ANDROID_KEYSTORE_BASE64:-}"
+            "${ANDROID_KEY_ALIAS:-}"
+            "${ANDROID_KEYSTORE_PASSWORD:-}"
+            "${ANDROID_KEY_PASSWORD:-}"
+          )
+
+          present=0
+          for value in "${values[@]}"; do
+            if [[ -n "$value" ]]; then
+              present=$((present + 1))
+            fi
+          done
+
+          mkdir -p "$RUNNER_TEMP/terminal-signing"
+
+          if [[ "$present" -eq 4 ]]; then
+            mode="github-secrets"
+            keystore="$RUNNER_TEMP/terminal-signing/release.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+            keytool -list               -keystore "$keystore"               -storepass "$ANDROID_KEYSTORE_PASSWORD"               -alias "$ANDROID_KEY_ALIAS" >/dev/null
+            echo "Using signing material supplied by GitHub Actions Secrets."
+          elif [[ "$present" -eq 0 ]]; then
+            mode="ephemeral-test-key"
+            keystore="$RUNNER_TEMP/terminal-signing/test.jks"
+            test_password="terminal-ci-test-only"
+            test_alias="terminal-test"
+
+            keytool -genkeypair -noprompt               -keystore "$keystore"               -storetype JKS               -storepass "$test_password"               -keypass "$test_password"               -alias "$test_alias"               -keyalg RSA               -keysize 2048               -validity 30               -dname "CN=Terminal CI Test,O=Waizusora,C=ID" >/dev/null
+
+            echo "No signing secrets found; generated an ephemeral test keystore."
+            {
+              echo "TERMINAL_SIGNING_KEY_ALIAS=$test_alias"
+              echo "TERMINAL_SIGNING_STORE_PASSWORD=$test_password"
+              echo "TERMINAL_SIGNING_KEY_PASSWORD=$test_password"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::error::Signing secrets are incomplete. Configure all four ANDROID_* secrets or remove all of them to use the ephemeral test key."
+            exit 1
+          fi
+
+          echo "TERMINAL_SIGNING_KEYSTORE=$keystore" >> "$GITHUB_ENV"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Signing mode: $mode"
+
+          keytool -list -keystore "$keystore"             -storepass "${ANDROID_KEYSTORE_PASSWORD:-terminal-ci-test-only}" >/dev/null
+
+      - name: Validate repository metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s LICENSE
+          test -s README.md
+          test -s .gitignore
+          grep -q "MIT License" LICENSE
+          grep -Eq '(^|/)\\*\\.jks|\\*\\.jks' .gitignore
+          git check-ignore --no-index -q .ci-signing-check.jks
+          echo "Repository metadata and signing-file ignore rules are valid."
+
+      - name: Set up Android SDK
+        if: hashFiles('gradlew') != ''
+        uses: android-actions/setup-android@v3
+
+      - name: Make Gradle wrapper executable
+        if: hashFiles('gradlew') != ''
+        run: chmod +x ./gradlew
+
+      - name: Run Android tests and assemble debug APK
+        if: hashFiles('gradlew') != ''
+        run: ./gradlew --no-daemon test assembleDebug
+
+      - name: Report scaffold-only status
+        if: hashFiles('gradlew') == ''
+        run: |
+          echo "No Gradle wrapper exists yet; Android compilation is deferred until the Android project is added."
