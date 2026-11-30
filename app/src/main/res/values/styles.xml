@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Terminal" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:colorAccent">@color/one_dark_blue</item>
+        <item name="android:windowBackground">@color/one_dark_background</item>
+        <item name="android:statusBarColor">@color/one_dark_surface</item>
+        <item name="android:navigationBarColor">@color/one_dark_surface</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>
