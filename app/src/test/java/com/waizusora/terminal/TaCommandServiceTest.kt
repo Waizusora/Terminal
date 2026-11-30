@@ -2,6 +2,7 @@ package com.waizusora.terminal
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
@@ -13,7 +14,7 @@ class TaCommandServiceTest {
         val root = Files.createTempDirectory("terminal-ta-commands").toFile()
         try {
             val manager = UserspaceRuntimeManager(root)
-            manager.install("demo", zip("bin/demo" to "binary"), version = "1.2.3")
+            manager.install("demo", ByteArrayInputStream(zip("bin/demo" to "binary")), version = "1.2.3")
             val router = TerminalCommandRouter(
                 requestPermission = {},
                 taCommands = TaCommandService(manager, "aarch64")
