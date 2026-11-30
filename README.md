@@ -21,7 +21,7 @@ A native Android terminal emulator focused on a clean, keyboard-first command-li
 
 ## Current foundation
 
-- Android application module and Gradle Wrapper.
+- Android application module and Gradle Wrapper.\n- Native ABI targets restricted to arm64-v8a (AArch64) and x86_64, with ABI-specific APK splits.\n- Private userspace root under Context.filesDir, with bin, lib, lib64, usr, etc, home, tmp, var, opt and share directories.\n- Optional removable microSD directory grant through Android Storage Access Framework; the persisted tree URI is retained and the card may be unavailable when removed.\n- Host command registry for terminal-permit storage|microsd and open-source.\n- Third-party license inventory in THIRD_PARTY_NOTICES.md.
 - One Dark color palette and terminal-first screen scaffold.
 - Extra terminal-key row.
 - Session drawer opened by swiping from the left edge.

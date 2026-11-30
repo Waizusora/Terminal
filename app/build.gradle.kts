@@ -20,14 +20,14 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            abiFilters += listOf("arm64-v8a", "x86_64")
         }
         externalNativeBuild {
             cmake { cppFlags += "-std=c++20" }
         }
     }
 
-    signingConfigs {
+    splits {\n        abi {\n            isEnable = true\n            reset()\n            include("arm64-v8a", "x86_64")\n            isUniversalApk = false\n        }\n    }\n\n    signingConfigs {
         if (hasReleaseSigning) {
             create("ciRelease") {
                 storeFile = file(requireNotNull(signingStoreFile))
