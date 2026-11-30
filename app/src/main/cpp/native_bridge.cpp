@@ -342,7 +342,7 @@ Java_com_waizusora_terminal_NativeBridge_nativeScreenSnapshot(
             const size_t count = vterm_screen_get_text(
                 state->screen, line.data(), line.size(), rect);
             output.append(line.data(), count);
-            if (row + 1 < state->rows) output.push_back('\\n');
+            if (row + 1 < state->rows) output.push_back('\n');
         }
     }
     const std::vector<jchar> utf16 = utf8_to_utf16(output);
