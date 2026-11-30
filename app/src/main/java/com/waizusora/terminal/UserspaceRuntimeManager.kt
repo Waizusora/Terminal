@@ -16,17 +16,20 @@ class UserspaceRuntimeManager(private val filesRoot: File) {
         archive: InputStream,
         dependencies: Set<String> = emptySet(),
         conflicts: Set<String> = emptySet(),
-        version: String = "0.1.0"
+        version: String = "0.1.0",
+        dependencyConstraints: Map<String, String> = emptyMap()
     ): InstalledPackage {
         validateId(id)
-        require(version.matches(Regex("[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}"))) {
-            "Invalid package version"
-        }
+        SemanticVersionConstraint.validateVersion(version)
         dependencies.forEach(::validateId)
         conflicts.forEach(::validateId)
         require(id !in dependencies && id !in conflicts) {
             "Package cannot depend on or conflict with itself"
         }
+        require(dependencyConstraints.keys.all { it in dependencies }) {
+            "Version constraints may only be declared for package dependencies"
+        }
+        dependencyConstraints.values.forEach(SemanticVersionConstraint::validateConstraint)
         check(packagesRoot.exists() || packagesRoot.mkdirs()) { "Cannot create package directory" }
         check(stagingRoot.exists() || stagingRoot.mkdirs()) { "Cannot create staging directory" }
 
