@@ -50,8 +50,7 @@ class MainActivity : Activity() {
     private lateinit var terminalStorage: TerminalStorage
     private lateinit var commandRouter: TerminalCommandRouter
     private lateinit var drawer: SessionDrawerView
-    private lateinit var outputView: TextView
-    private lateinit var outputScroll: ScrollView
+    private lateinit var outputView: TerminalScreenView
     private lateinit var commandInput: EditText
     private lateinit var scrim: View
     private var drawerOpen = false
@@ -108,22 +107,18 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(OneDark.background)
         }
-        outputView = TextView(this).apply {
-            setTextColor(OneDark.foreground)
-            textSize = 14f
-            typeface = Typeface.MONOSPACE
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            text = ""
-            setTextIsSelectable(true)
+        outputView = TerminalScreenView(this).apply {
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            onGridChanged = { rows, columns ->
+                sessions.firstOrNull { it.id == activeSessionId }?.let { session ->
+                    runCatching {
+                        session.pty.resize(rows, columns)
+                        session.emulator.resize(rows, columns)
+                    }
+                }
+            }
         }
-        outputScroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(outputView, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
-            ))
-            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> resizeActiveSession() }
-        }
-        content.addView(outputScroll, LinearLayout.LayoutParams(
+        content.addView(outputView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         commandInput = EditText(this).apply {
@@ -250,7 +245,7 @@ class MainActivity : Activity() {
         if (hostResult == null) {
             session.pty.write(command + "\n")
         } else {
-            session.hostOutput.append(command).append('\n').append(hostResult).append('\n')
+            session.emulator.feed((command + "\r\n" + hostResult + "\r\n").toByteArray(Charsets.UTF_8))
             session.pty.write("\n")
             renderActiveSession()
         }
@@ -277,26 +272,12 @@ class MainActivity : Activity() {
 
     private fun renderActiveSession() {
         val session = sessions.firstOrNull { it.id == activeSessionId }
-        outputView.text = session?.let { it.emulator.snapshot() + it.hostOutput.toString() }.orEmpty()
-        outputScroll.post { outputScroll.fullScroll(View.FOCUS_DOWN) }
+        outputView.setCells(session?.emulator?.cells() ?: IntArray(0))
     }
 
     private fun resizeActiveSession() {
-        if (!::outputScroll.isInitialized || !::outputView.isInitialized) return
-        val width = outputScroll.width - outputScroll.paddingLeft - outputScroll.paddingRight
-        val height = outputScroll.height - outputScroll.paddingTop - outputScroll.paddingBottom
-        if (width <= 0 || height <= 0) return
-        val metrics = outputView.paint.fontMetrics
-        val characterWidth = outputView.paint.measureText("M").coerceAtLeast(1f)
-        val lineHeight = (metrics.descent - metrics.ascent).coerceAtLeast(1f)
-        val columns = (width / characterWidth).toInt().coerceAtLeast(1)
-        val rows = (height / lineHeight).toInt().coerceAtLeast(1)
-        sessions.firstOrNull { it.id == activeSessionId }?.let { session ->
-            runCatching {
-                session.pty.resize(rows, columns)
-                session.emulator.resize(rows, columns)
-            }
-        }
+        if (!::outputView.isInitialized) return
+        outputView.requestLayout()
     }
 
     private fun selectSession(id: Int) {
@@ -472,6 +453,7 @@ object NativeBridge {
     external fun nativeScreenCreate(rows: Int, columns: Int): Long
     external fun nativeScreenFeed(handle: Long, data: ByteArray): Int
     external fun nativeScreenSnapshot(handle: Long): String
+    external fun nativeScreenCells(handle: Long): IntArray
     external fun nativeScreenResize(handle: Long, rows: Int, columns: Int)
     external fun nativeScreenDestroy(handle: Long)
 }
