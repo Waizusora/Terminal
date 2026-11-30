@@ -55,6 +55,16 @@ class UserspaceRuntimeManager(private val filesRoot: File) {
             )
 
             val target = File(packagesRoot, id)
+            if (target.exists()) {
+                val activationRoot = File(filesRoot, "var/lib/terminal/activation")
+                val activeDependents = PackageDependencyResolver(packagesRoot)
+                    .dependentsOf(id)
+                    .filter { File(activationRoot, "$it.links").isFile }
+                require(!File(activationRoot, "$id.links").isFile && activeDependents.isEmpty()) {
+                    "Cannot replace active package $id; deactivate it and active dependent package(s) first: " +
+                        activeDependents.joinToString().ifEmpty { "package is active" }
+                }
+            }
             val backup = File(stagingRoot, id + "-backup-" + System.nanoTime())
             if (target.exists()) move(target, backup)
             try {
