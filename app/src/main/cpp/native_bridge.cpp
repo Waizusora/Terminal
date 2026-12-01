@@ -18,7 +18,9 @@
 #include <memory>
 #include <vector>
 #include <sstream>
+#include <deque>
 #include <vterm.h>
+#include "terminal_scrollback.hpp"
 #include "terminal_vterm_properties.h"
 
 namespace {
@@ -29,6 +31,7 @@ struct TerminalScreen {
     VTerm* term = nullptr;
     VTermScreen* screen = nullptr;
     TerminalVTermProperties properties{};
+    TerminalScrollback scrollback{2000};
     std::mutex mutex;
     int rows = 24;
     int columns = 80;
@@ -101,6 +104,43 @@ void throw_io(JNIEnv* env, const char* operation) {
 
 int screen_set_term_property(VTermProp prop, VTermValue* value, void* user) {
     return terminal_vterm_properties_set(prop, value, user);
+}
+
+int screen_scrollback_push(int columns, const VTermScreenCell* cells, void* user) {
+    auto* state = static_cast<TerminalScreen*>(user);
+    return state != nullptr && state->scrollback.push(columns, cells) ? 1 : 0;
+}
+
+int screen_scrollback_pop(int columns, VTermScreenCell* cells, void* user) {
+    auto* state = static_cast<TerminalScreen*>(user);
+    return state != nullptr && state->scrollback.pop(columns, cells) ? 1 : 0;
+}
+
+int screen_scrollback_clear(void* user) {
+    auto* state = static_cast<TerminalScreen*>(user);
+    if (state == nullptr) return 0;
+    state->scrollback.clear();
+    return 1;
+}
+
+void append_utf8(std::string& output, uint32_t cp) {
+    if (cp == 0 || cp == UINT32_MAX) return;
+    if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) cp = 0xFFFD;
+    if (cp <= 0x7F) {
+        output.push_back(static_cast<char>(cp));
+    } else if (cp <= 0x7FF) {
+        output.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+        output.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else if (cp <= 0xFFFF) {
+        output.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+        output.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        output.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else {
+        output.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+        output.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+        output.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        output.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    }
 }
 }
 
@@ -308,7 +348,10 @@ Java_com_waizusora_terminal_NativeBridge_nativeScreenCreate(
     terminal_vterm_properties_init(&state->properties);
     VTermScreenCallbacks callbacks{};
     callbacks.settermprop = screen_set_term_property;
-    vterm_screen_set_callbacks(state->screen, &callbacks, &state->properties);
+    callbacks.sb_pushline = screen_scrollback_push;
+    callbacks.sb_popline = screen_scrollback_pop;
+    callbacks.sb_clear = screen_scrollback_clear;
+    vterm_screen_set_callbacks(state->screen, &callbacks, state.get());
     vterm_screen_set_damage_merge(state->screen, VTERM_DAMAGE_ROW);
     vterm_screen_enable_altscreen(state->screen, 1);
     std::lock_guard<std::mutex> lock(screen_map_mutex);
@@ -415,6 +458,39 @@ Java_com_waizusora_terminal_NativeBridge_nativeScreenCells(
     if (result != nullptr && !values.empty())
         env->SetIntArrayRegion(result, 0, static_cast<jsize>(values.size()), values.data());
     return result;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_waizusora_terminal_NativeBridge_nativeScreenScrollback(
+    JNIEnv* env, jobject, jlong id, jint maxLines) {
+    auto state = find_screen(id);
+    if (!state || maxLines <= 0) return env->NewStringUTF("");
+    std::string output;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        const std::size_t count = std::min(
+            state->scrollback.size(), static_cast<std::size_t>(maxLines));
+        const std::size_t first = state->scrollback.size() - count;
+        for (std::size_t rowIndex = first; rowIndex < state->scrollback.size(); ++rowIndex) {
+            const auto* row = state->scrollback.at(rowIndex);
+            if (row == nullptr) continue;
+            std::size_t last = row->size();
+            while (last > 0) {
+                const uint32_t cp = (*row)[last - 1].chars[0];
+                if (cp != 0 && cp != ' ') break;
+                --last;
+            }
+            for (std::size_t column = 0; column < last; ++column) {
+                for (uint32_t cp : (*row)[column].chars) {
+                    if (cp == 0) break;
+                    append_utf8(output, cp);
+                }
+            }
+            if (rowIndex + 1 < state->scrollback.size()) output.push_back('\\n');
+        }
+    }
+    const std::vector<jchar> utf16 = utf8_to_utf16(output);
+    return env->NewString(utf16.data(), static_cast<jsize>(utf16.size()));
 }
 
 extern "C" JNIEXPORT void JNICALL

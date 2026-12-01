@@ -595,6 +595,7 @@ object NativeBridge {
     external fun nativeScreenFeed(handle: Long, data: ByteArray): Int
     external fun nativeScreenSnapshot(handle: Long): String
     external fun nativeScreenCells(handle: Long): IntArray
+    external fun nativeScreenScrollback(handle: Long, maxLines: Int): String
     external fun nativeScreenResize(handle: Long, rows: Int, columns: Int)
     external fun nativeScreenDestroy(handle: Long)
 }

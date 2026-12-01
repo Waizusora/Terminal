@@ -134,6 +134,13 @@ jobs:
           cc -std=c17 -Wall -Wextra -Werror -pedantic -I app/src/main/cpp -I app/src/main/cpp/third_party/libvterm/include app/src/main/cpp/terminal_vterm_properties.c app/src/main/cpp/tests/terminal_vterm_properties_test.c -o "$RUNNER_TEMP/terminal-vterm-properties-test"
           "$RUNNER_TEMP/terminal-vterm-properties-test"
 
+      - name: Test C++20 scrollback ring buffer
+        shell: bash
+        run: |
+          set -euo pipefail
+          c++ -std=c++20 -Wall -Wextra -Werror -pedantic -I app/src/main/cpp/third_party/libvterm/include app/src/main/cpp/tests/terminal_scrollback_test.cpp -o "$RUNNER_TEMP/terminal-scrollback-test"
+          "$RUNNER_TEMP/terminal-scrollback-test"
+
       - name: Run unit tests, lint and build APKs
         run: ./gradlew --no-daemon --stacktrace clean testDebugUnitTest lintDebug assembleDebug assembleRelease
 

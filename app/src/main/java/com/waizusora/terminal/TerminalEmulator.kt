@@ -32,6 +32,12 @@ class TerminalEmulator(
         return NativeBridge.nativeScreenSnapshot(handle)
     }
 
+    /** Returns up to [maxLines] completed lines, oldest first. */
+    fun scrollback(maxLines: Int = 2000): String {
+        if (closed.get() || maxLines <= 0) return ""
+        return NativeBridge.nativeScreenScrollback(handle, maxLines.coerceAtMost(2000))
+    }
+
     fun resize(rows: Int, columns: Int) {
         check(!closed.get()) { "Terminal emulator is closed" }
         NativeBridge.nativeScreenResize(handle, rows.coerceIn(1, 500), columns.coerceIn(1, 500))
