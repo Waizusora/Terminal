@@ -103,7 +103,10 @@ void throw_io(JNIEnv* env, const char* operation) {
 }
 
 int screen_set_term_property(VTermProp prop, VTermValue* value, void* user) {
-    return terminal_vterm_properties_set(prop, value, user);
+    auto* state = static_cast<TerminalScreen*>(user);
+    return state != nullptr
+        ? terminal_vterm_properties_set(prop, value, &state->properties)
+        : 0;
 }
 
 int screen_scrollback_push(int columns, const VTermScreenCell* cells, void* user) {
