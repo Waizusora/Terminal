@@ -32,7 +32,10 @@ set_target_properties(vterm PROPERTIES
 target_include_directories(vterm PUBLIC ${LIBVTERM_DIR}/include)
 target_include_directories(vterm PRIVATE ${LIBVTERM_DIR}/src)
 
-add_library(terminal_native SHARED native_bridge.cpp)
+add_library(terminal_native SHARED
+    native_bridge.cpp
+    terminal_vterm_properties.c
+)
 target_compile_features(terminal_native PRIVATE cxx_std_20)
 find_library(log-lib log)
 target_link_libraries(terminal_native vterm ${log-lib})

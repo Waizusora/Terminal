@@ -49,7 +49,7 @@ class TerminalScreenView(context: Context) : View(context) {
 
     fun setCells(cells: IntArray) {
         screen = cells
-        if (cells.size >= 6) {
+        if (cells.size >= 7) {
             gridRows = cells[0].coerceIn(1, 500)
             gridColumns = cells[1].coerceIn(1, 500)
         }
@@ -80,10 +80,10 @@ class TerminalScreenView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawColor(0xFF282C34.toInt())
-        if (screen.size < 6) return
+        if (screen.size < 7) return
         val rows = screen[0].coerceIn(1, 500)
         val columns = screen[1].coerceIn(1, 500)
-        if (screen.size < 6 + rows * columns * 5) return
+        if (screen.size < 7 + rows * columns * 5) return
         val cellWidth = max(1f, textPaint.measureText("M"))
         val metrics = textPaint.fontMetrics
         val lineHeight = max(1f, metrics.descent - metrics.ascent)
@@ -96,7 +96,7 @@ class TerminalScreenView(context: Context) : View(context) {
         for (row in 0 until rows) {
             val y = top + row * lineHeight
             for (column in 0 until columns) {
-                val offset = 6 + (row * columns + column) * 5
+                val offset = 7 + (row * columns + column) * 5
                 val codepoint = screen[offset]
                 val foreground = screen[offset + 1]
                 val background = screen[offset + 2]
@@ -134,17 +134,25 @@ class TerminalScreenView(context: Context) : View(context) {
         val cursorRow = screen[2]
         val cursorColumn = screen[3]
         val cursorVisible = screen[4] != 0
-        if (cursorVisible && cursorBlinkOn &&
+        val cursorShape = screen[5].coerceIn(1, 3)
+        val cursorBlink = screen[6] != 0
+        if (cursorVisible && (!cursorBlink || cursorBlinkOn) &&
             cursorRow in 0 until rows && cursorColumn in 0 until columns) {
             val x = left + cursorColumn * cellWidth
             val y = top + cursorRow * lineHeight
-            val offset = 6 + (cursorRow * columns + cursorColumn) * 5
+            val offset = 7 + (cursorRow * columns + cursorColumn) * 5
             val codepoint = screen[offset]
             val cursorBackground = screen[offset + 2]
             val attributes = screen[offset + 3]
             fillPaint.color = 0xFF61AFEF.toInt()
-            canvas.drawRect(x, y, x + cellWidth, y + lineHeight, fillPaint)
-            if (codepoint > 32 && Character.isValidCodePoint(codepoint)) {
+            when (cursorShape) {
+                1 -> canvas.drawRect(x, y, x + cellWidth, y + lineHeight, fillPaint)
+                2 -> canvas.drawRect(x, y + lineHeight - max(1f, density * 2f),
+                    x + cellWidth, y + lineHeight, fillPaint)
+                else -> canvas.drawRect(x, y, x + max(1f, density * 2f),
+                    y + lineHeight, fillPaint)
+            }
+            if (cursorShape == 1 && codepoint > 32 && Character.isValidCodePoint(codepoint)) {
                 val bold = (attributes and 1) != 0
                 val italic = (attributes and 2) != 0
                 val style = when {

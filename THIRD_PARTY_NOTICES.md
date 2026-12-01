@@ -45,4 +45,4 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 libvterm source: https://github.com/neovim/libvterm
-Pinned revision: 934bc2fbf21800ac3458a499df8820ca5fb45fd3
+Pinned upstream mirror revision: dfc4c5e5b3dd99247dc95031a8f40087f181dea5 (mirror branch; exact upstream mirror snapshot)

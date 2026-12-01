@@ -19,6 +19,7 @@
 #include <vector>
 #include <sstream>
 #include <vterm.h>
+#include "terminal_vterm_properties.h"
 
 namespace {
 std::mutex child_mutex;
@@ -27,6 +28,7 @@ std::unordered_map<int, pid_t> child_processes;
 struct TerminalScreen {
     VTerm* term = nullptr;
     VTermScreen* screen = nullptr;
+    TerminalVTermProperties properties{};
     std::mutex mutex;
     int rows = 24;
     int columns = 80;
@@ -95,6 +97,10 @@ void throw_io(JNIEnv* env, const char* operation) {
     message += std::strerror(error);
     jclass type = env->FindClass("java/io/IOException");
     if (type != nullptr) env->ThrowNew(type, message.c_str());
+}
+
+int screen_set_term_property(VTermProp prop, VTermValue* value, void* user) {
+    return terminal_vterm_properties_set(prop, value, user);
 }
 }
 
@@ -299,6 +305,10 @@ Java_com_waizusora_terminal_NativeBridge_nativeScreenCreate(
     }
     vterm_set_utf8(state->term, 1);
     state->screen = vterm_obtain_screen(state->term);
+    terminal_vterm_properties_init(&state->properties);
+    VTermScreenCallbacks callbacks{};
+    callbacks.settermprop = screen_set_term_property;
+    vterm_screen_set_callbacks(state->screen, &callbacks, &state->properties);
     vterm_screen_set_damage_merge(state->screen, VTERM_DAMAGE_ROW);
     vterm_screen_enable_altscreen(state->screen, 1);
     std::lock_guard<std::mutex> lock(screen_map_mutex);
@@ -372,8 +382,11 @@ Java_com_waizusora_terminal_NativeBridge_nativeScreenCells(
         const int columns = state->columns;
         VTermPos cursor{0, 0};
         vterm_state_get_cursorpos(vterm_obtain_state(state->term), &cursor);
-        values.reserve(6 + static_cast<size_t>(rows) * columns * 5);
-        values.insert(values.end(), {rows, columns, cursor.row, cursor.col, 1, 0});
+        values.reserve(7 + static_cast<size_t>(rows) * columns * 5);
+        values.insert(values.end(), {rows, columns, cursor.row, cursor.col,
+            state->properties.cursor_visible ? 1 : 0,
+            state->properties.cursor_shape,
+            state->properties.cursor_blink ? 1 : 0});
         for (int row = 0; row < rows; ++row) {
             for (int col = 0; col < columns; ++col) {
                 VTermScreenCell cell{};

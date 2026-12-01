@@ -127,6 +127,18 @@ jobs:
           git check-ignore --no-index -q .ci-signing-check.jks
           echo "Repository metadata and signing ignore rules are valid."
 
+      - name: Test C17 libvterm property adapter
+        shell: bash
+        run: |
+          set -euo pipefail
+          cc -std=c17 -Wall -Wextra -Werror -pedantic \\
+            -I app/src/main/cpp \\
+            -I app/src/main/cpp/third_party/libvterm/include \\
+            app/src/main/cpp/terminal_vterm_properties.c \\
+            app/src/main/cpp/tests/terminal_vterm_properties_test.c \\
+            -o "$RUNNER_TEMP/terminal-vterm-properties-test"
+          "$RUNNER_TEMP/terminal-vterm-properties-test"
+
       - name: Run unit tests, lint and build APKs
         run: ./gradlew --no-daemon --stacktrace clean testDebugUnitTest lintDebug assembleDebug assembleRelease
 
