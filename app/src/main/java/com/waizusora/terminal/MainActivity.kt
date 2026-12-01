@@ -424,7 +424,7 @@ class MainActivity : Activity() {
         val session = sessions.firstOrNull { it.id == activeSessionId }
         outputView.setCells(session?.emulator?.cells() ?: IntArray(0))
         if (::scrollbackPanel.isInitialized && scrollbackPanel.visibility == View.VISIBLE) {
-            scrollbackPanel.setTranscript(session?.emulator?.scrollback(), keepAtBottom = true)
+            scrollbackPanel.setTranscript(session?.emulator?.scrollback().orEmpty(), keepAtBottom = true)
         }
     }
 

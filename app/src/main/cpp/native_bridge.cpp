@@ -32,6 +32,7 @@ struct TerminalScreen {
     VTermScreen* screen = nullptr;
     TerminalVTermProperties properties{};
     TerminalScrollback scrollback{2000};
+    bool alternate_screen = false;
     std::mutex mutex;
     int rows = 24;
     int columns = 80;
@@ -104,24 +105,29 @@ void throw_io(JNIEnv* env, const char* operation) {
 
 int screen_set_term_property(VTermProp prop, VTermValue* value, void* user) {
     auto* state = static_cast<TerminalScreen*>(user);
-    return state != nullptr
-        ? terminal_vterm_properties_set(prop, value, &state->properties)
-        : 0;
+    if (state == nullptr || value == nullptr) return 0;
+    if (prop == VTERM_PROP_ALTSCREEN) {
+        state->alternate_screen = value->boolean != 0;
+        return 1;
+    }
+    return terminal_vterm_properties_set(prop, value, &state->properties);
 }
 
 int screen_scrollback_push(int columns, const VTermScreenCell* cells, void* user) {
     auto* state = static_cast<TerminalScreen*>(user);
-    return state != nullptr && state->scrollback.push(columns, cells) ? 1 : 0;
+    return state != nullptr && !state->alternate_screen &&
+        state->scrollback.push(columns, cells) ? 1 : 0;
 }
 
 int screen_scrollback_pop(int columns, VTermScreenCell* cells, void* user) {
     auto* state = static_cast<TerminalScreen*>(user);
-    return state != nullptr && state->scrollback.pop(columns, cells) ? 1 : 0;
+    return state != nullptr && !state->alternate_screen &&
+        state->scrollback.pop(columns, cells) ? 1 : 0;
 }
 
 int screen_scrollback_clear(void* user) {
     auto* state = static_cast<TerminalScreen*>(user);
-    if (state == nullptr) return 0;
+    if (state == nullptr || state->alternate_screen) return 0;
     state->scrollback.clear();
     return 1;
 }
