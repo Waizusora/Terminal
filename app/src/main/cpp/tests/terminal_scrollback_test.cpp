@@ -47,6 +47,33 @@ int main()
 
     TerminalScrollback disabled(0);
     assert(!disabled.push(2, first));
+
+    // A resize wider than the stored row pads with blank cells.
+    TerminalScrollback resizeHistory(4);
+    VTermScreenCell wideRow[] = {cell(0x1F338), cell(0)};
+    wideRow[0].width = 2;
+    wideRow[1].width = 0;
+    assert(resizeHistory.push(2, wideRow));
+    VTermScreenCell wider[4]{};
+    assert(resizeHistory.pop(4, wider));
+    assert(wider[0].chars[0] == 0x1F338 && wider[0].width == 2);
+    assert(wider[1].width == 0);
+    assert(wider[2].chars[0] == ' ' && wider[2].width == 1);
+    assert(wider[3].chars[0] == ' ' && wider[3].width == 1);
+
+    // Narrowing exactly across the leading cell must not leave a broken glyph.
+    assert(resizeHistory.push(2, wideRow));
+    VTermScreenCell narrower[1]{};
+    assert(resizeHistory.pop(1, narrower));
+    assert(narrower[0].chars[0] == ' ' && narrower[0].width == 1);
+
+    // If both cells fit, preserve the complete wide glyph and continuation.
+    assert(resizeHistory.push(2, wideRow));
+    VTermScreenCell sameWidth[2]{};
+    assert(resizeHistory.pop(2, sameWidth));
+    assert(sameWidth[0].chars[0] == 0x1F338 && sameWidth[0].width == 2);
+    assert(sameWidth[1].width == 0);
+
     std::puts("terminal_scrollback: all tests passed");
     return 0;
 }

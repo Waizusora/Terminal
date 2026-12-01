@@ -37,6 +37,16 @@ public:
                 cell = row[static_cast<std::size_t>(column)];
             destination[column] = cell;
         }
+
+        // Never restore half of a double-width glyph after narrowing the grid.
+        // libvterm represents the leading cell with width 2 and its continuation
+        // cell with width 0; if the continuation was truncated, restore a blank.
+        if (columns > 0 && static_cast<std::size_t>(columns) < row.size() &&
+            destination[columns - 1].width > 1) {
+            destination[columns - 1] = VTermScreenCell{};
+            destination[columns - 1].width = 1;
+            destination[columns - 1].chars[0] = ' ';
+        }
         rows_.pop_back();
         return true;
     }
