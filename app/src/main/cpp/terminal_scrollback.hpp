@@ -1,7 +1,6 @@
 #ifndef TERMINAL_SCROLLBACK_HPP
 #define TERMINAL_SCROLLBACK_HPP
 
-#include <algorithm>
 #include <cstddef>
 #include <deque>
 #include <utility>
@@ -28,6 +27,7 @@ public:
     bool pop(int columns, VTermScreenCell* destination) {
         if (rows_.empty() || columns < 0 || (columns > 0 && destination == nullptr))
             return false;
+
         const auto& row = rows_.back();
         for (int column = 0; column < columns; ++column) {
             VTermScreenCell cell{};
@@ -38,15 +38,21 @@ public:
             destination[column] = cell;
         }
 
-        // Never restore half of a double-width glyph after narrowing the grid.
-        // libvterm represents the leading cell with width 2 and its continuation
-        // cell with width 0; if the continuation was truncated, restore a blank.
-        if (columns > 0 && static_cast<std::size_t>(columns) < row.size() &&
-            destination[columns - 1].width > 1) {
-            destination[columns - 1] = VTermScreenCell{};
-            destination[columns - 1].width = 1;
-            destination[columns - 1].chars[0] = ' ';
+        // A width-2 lead and its width-0 continuation must always be restored
+        // together. Normalize malformed or truncated pairs to blank cells.
+        for (int column = 0; column < columns; ++column) {
+            const auto index = static_cast<std::size_t>(column);
+            const auto width = destination[column].width;
+            if (width == 0 &&
+                (column == 0 || destination[column - 1].width <= 1)) {
+                set_blank(destination[column]);
+            } else if (width > 1 &&
+                       (index + 1 >= static_cast<std::size_t>(columns) ||
+                        destination[column + 1].width != 0)) {
+                set_blank(destination[column]);
+            }
         }
+
         rows_.pop_back();
         return true;
     }
@@ -62,6 +68,12 @@ public:
     }
 
 private:
+    static void set_blank(VTermScreenCell& cell) noexcept {
+        cell = VTermScreenCell{};
+        cell.width = 1;
+        cell.chars[0] = ' ';
+    }
+
     std::size_t capacity_;
     std::deque<std::vector<VTermScreenCell>> rows_;
 };

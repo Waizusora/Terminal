@@ -30,6 +30,9 @@ int main()
     assert(history.at(2) == nullptr);
 
     VTermScreenCell restored[3]{};
+    assert(!history.pop(-1, restored));
+    assert(!history.pop(2, nullptr));
+    assert(history.size() == 2);
     assert(history.pop(3, restored));
     assert(restored[0].chars[0] == 'e');
     assert(restored[1].chars[0] == 'f');
@@ -49,7 +52,7 @@ int main()
     assert(!disabled.push(2, first));
 
     // A resize wider than the stored row pads with blank cells.
-    TerminalScrollback resizeHistory(4);
+    TerminalScrollback resizeHistory(8);
     VTermScreenCell wideRow[] = {cell(0x1F338), cell(0)};
     wideRow[0].width = 2;
     wideRow[1].width = 0;
@@ -73,6 +76,23 @@ int main()
     assert(resizeHistory.pop(2, sameWidth));
     assert(sameWidth[0].chars[0] == 0x1F338 && sameWidth[0].width == 2);
     assert(sameWidth[1].width == 0);
+
+    // An orphan continuation must be blanked rather than restored as width 0.
+    VTermScreenCell orphanContinuation[] = {cell(0), cell('x')};
+    orphanContinuation[0].width = 0;
+    assert(resizeHistory.push(2, orphanContinuation));
+    VTermScreenCell normalized[2]{};
+    assert(resizeHistory.pop(2, normalized));
+    assert(normalized[0].chars[0] == ' ' && normalized[0].width == 1);
+    assert(normalized[1].chars[0] == 'x' && normalized[1].width == 1);
+
+    // A wide lead without a continuation must not occupy two columns.
+    VTermScreenCell orphanLead[] = {cell(0x1F338), cell('y')};
+    orphanLead[0].width = 2;
+    assert(resizeHistory.push(2, orphanLead));
+    assert(resizeHistory.pop(2, normalized));
+    assert(normalized[0].chars[0] == ' ' && normalized[0].width == 1);
+    assert(normalized[1].chars[0] == 'y' && normalized[1].width == 1);
 
     std::puts("terminal_scrollback: all tests passed");
     return 0;
