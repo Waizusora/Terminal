@@ -21,6 +21,7 @@
 #include <deque>
 #include <vterm.h>
 #include "terminal_scrollback.hpp"
+#include "terminal_unicode.hpp"
 #include "terminal_vterm_properties.h"
 
 namespace {
@@ -44,48 +45,9 @@ std::mutex screen_map_mutex;
 std::unordered_map<jlong, std::shared_ptr<TerminalScreen>> terminal_screens;
 jlong next_screen_id = 1;
 
-std::vector<jchar> utf8_to_utf16(const std::string& input) {
-    std::vector<jchar> output;
-    output.reserve(input.size());
-    size_t i = 0;
-    while (i < input.size()) {
-        const unsigned char first = static_cast<unsigned char>(input[i++]);
-        uint32_t codepoint = 0xFFFD;
-        size_t continuation = 0;
-        if (first < 0x80) {
-            codepoint = first;
-        } else if ((first & 0xE0) == 0xC0) {
-            codepoint = first & 0x1F;
-            continuation = 1;
-        } else if ((first & 0xF0) == 0xE0) {
-            codepoint = first & 0x0F;
-            continuation = 2;
-        } else if ((first & 0xF8) == 0xF0) {
-            codepoint = first & 0x07;
-            continuation = 3;
-        }
-        bool valid = i + continuation <= input.size();
-        for (size_t n = 0; valid && n < continuation; ++n) {
-            const unsigned char next = static_cast<unsigned char>(input[i++]);
-            if ((next & 0xC0) != 0x80) {
-                valid = false;
-                break;
-            }
-            codepoint = (codepoint << 6) | (next & 0x3F);
-        }
-        if (!valid || codepoint > 0x10FFFF ||
-            (codepoint >= 0xD800 && codepoint <= 0xDFFF)) {
-            codepoint = 0xFFFD;
-        }
-        if (codepoint <= 0xFFFF) {
-            output.push_back(static_cast<jchar>(codepoint));
-        } else {
-            codepoint -= 0x10000;
-            output.push_back(static_cast<jchar>(0xD800 + (codepoint >> 10)));
-            output.push_back(static_cast<jchar>(0xDC00 + (codepoint & 0x3FF)));
-        }
-    }
-    return output;
+template <typename Unit>
+std::vector<Unit> utf8_to_utf16(const std::string& input) {
+    return terminal_decode_utf8<Unit>(input);
 }
 
 std::shared_ptr<TerminalScreen> find_screen(jlong id) {
@@ -407,7 +369,7 @@ Java_com_waizusora_terminal_NativeBridge_nativeScreenSnapshot(
             if (row + 1 < state->rows) output.push_back('\n');
         }
     }
-    const std::vector<jchar> utf16 = utf8_to_utf16(output);
+    const std::vector<jchar> utf16 = utf8_to_utf16<jchar>(output);
     return env->NewString(utf16.data(), static_cast<jsize>(utf16.size()));
 }
 
@@ -496,7 +458,7 @@ Java_com_waizusora_terminal_NativeBridge_nativeScreenGlyphs(JNIEnv* env, jobject
     jobjectArray result = env->NewObjectArray(static_cast<jsize>(glyphs.size()), string_class, nullptr);
     if (result == nullptr) return nullptr;
     for (std::size_t index = 0; index < glyphs.size(); ++index) {
-        const std::vector<jchar> utf16 = utf8_to_utf16(glyphs[index]);
+        const std::vector<jchar> utf16 = utf8_to_utf16<jchar>(glyphs[index]);
         jstring value = env->NewString(utf16.data(), static_cast<jsize>(utf16.size()));
         if (value == nullptr) return nullptr;
         env->SetObjectArrayElement(result, static_cast<jsize>(index), value);
