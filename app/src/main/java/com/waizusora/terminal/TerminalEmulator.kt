@@ -27,6 +27,12 @@ class TerminalEmulator(
         return NativeBridge.nativeScreenCells(handle)
     }
 
+    /** Returns one complete Unicode glyph string per terminal cell. */
+    fun glyphs(): Array<String> {
+        if (closed.get()) return emptyArray()
+        return NativeBridge.nativeScreenGlyphs(handle)
+    }
+
     fun snapshot(): String {
         if (closed.get()) return ""
         return NativeBridge.nativeScreenSnapshot(handle)

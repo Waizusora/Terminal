@@ -455,7 +455,7 @@ Java_com_waizusora_terminal_NativeBridge_nativeScreenCells(
                     attrs = (cell.attrs.bold ? 1 : 0) | (cell.attrs.italic ? 2 : 0) |
                         (cell.attrs.underline ? 4 : 0) | (cell.attrs.strike ? 8 : 0) |
                         (cell.attrs.reverse ? 16 : 0) | (cell.attrs.conceal ? 32 : 0);
-                    width = cell.width > 0 ? cell.width : 1;
+                    width = cell.width;
                 }
                 if (attrs & 16) std::swap(fg, bg);
                 if (attrs & 32) fg = bg;
@@ -469,6 +469,41 @@ Java_com_waizusora_terminal_NativeBridge_nativeScreenCells(
     return result;
 }
 
+extern "C" JNIEXPORT jobjectArray JNICALL
+Java_com_waizusora_terminal_NativeBridge_nativeScreenGlyphs(JNIEnv* env, jobject, jlong id) {
+    auto state = find_screen(id);
+    jclass string_class = env->FindClass("java/lang/String");
+    if (string_class == nullptr) return nullptr;
+    if (!state) return env->NewObjectArray(0, string_class, nullptr);
+    std::vector<std::string> glyphs;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        glyphs.reserve(static_cast<std::size_t>(state->rows) * state->columns);
+        for (int row = 0; row < state->rows; ++row) {
+            for (int column = 0; column < state->columns; ++column) {
+                VTermScreenCell cell{};
+                std::string glyph;
+                if (vterm_screen_get_cell(state->screen, VTermPos{row, column}, &cell)) {
+                    for (uint32_t cp : cell.chars) {
+                        if (cp == 0) break;
+                        append_utf8(glyph, cp);
+                    }
+                }
+                glyphs.push_back(std::move(glyph));
+            }
+        }
+    }
+    jobjectArray result = env->NewObjectArray(static_cast<jsize>(glyphs.size()), string_class, nullptr);
+    if (result == nullptr) return nullptr;
+    for (std::size_t index = 0; index < glyphs.size(); ++index) {
+        const std::vector<jchar> utf16 = utf8_to_utf16(glyphs[index]);
+        jstring value = env->NewString(utf16.data(), static_cast<jsize>(utf16.size()));
+        if (value == nullptr) return nullptr;
+        env->SetObjectArrayElement(result, static_cast<jsize>(index), value);
+        env->DeleteLocalRef(value);
+    }
+    return result;
+}
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_waizusora_terminal_NativeBridge_nativeScreenScrollback(
     JNIEnv* env, jobject, jlong id, jint maxLines) {

@@ -18,6 +18,7 @@ class TerminalScreenView(context: Context) : View(context) {
     private val fillPaint = Paint().apply { style = Paint.Style.FILL }
     private val linePaint = Paint().apply { style = Paint.Style.STROKE; strokeWidth = max(1f, density) }
     private var screen = IntArray(0)
+    private var glyphs = emptyArray<String>()
     private var gridRows = 24
     private var gridColumns = 80
     private var notifiedRows = 0
@@ -47,8 +48,9 @@ class TerminalScreenView(context: Context) : View(context) {
 
     fun currentGrid(): Pair<Int, Int> = Pair(notifiedRows.coerceAtLeast(1), notifiedColumns.coerceAtLeast(1))
 
-    fun setCells(cells: IntArray) {
+    fun setCells(cells: IntArray, cellGlyphs: Array<String> = emptyArray()) {
         screen = cells
+        glyphs = cellGlyphs
         if (cells.size >= 7) {
             gridRows = cells[0].coerceIn(1, 500)
             gridColumns = cells[1].coerceIn(1, 500)
@@ -98,14 +100,18 @@ class TerminalScreenView(context: Context) : View(context) {
             for (column in 0 until columns) {
                 val offset = 7 + (row * columns + column) * 5
                 val codepoint = screen[offset]
+                val cellIndex = row * columns + column
+                val glyph = glyphs.getOrNull(cellIndex)?.takeIf { it.isNotEmpty() }
+                    ?: if (codepoint > 0 && Character.isValidCodePoint(codepoint)) String(Character.toChars(codepoint)) else ""
                 val foreground = screen[offset + 1]
                 val background = screen[offset + 2]
                 val attributes = screen[offset + 3]
                 val width = screen[offset + 4]
                 val x = left + column * cellWidth
+                if (width <= 0) continue
                 fillPaint.color = background
                 canvas.drawRect(x, y, x + cellWidth * max(1, width), y + lineHeight, fillPaint)
-                if (width <= 0 || codepoint == 0 || codepoint == 32) continue
+                if (glyph.isEmpty() || glyph == " ") continue
                 textPaint.color = foreground
                 val bold = (attributes and 1) != 0
                 val italic = (attributes and 2) != 0
@@ -116,7 +122,6 @@ class TerminalScreenView(context: Context) : View(context) {
                     else -> Typeface.NORMAL
                 }
                 textPaint.typeface = Typeface.create(Typeface.MONOSPACE, style)
-                val glyph = String(Character.toChars(codepoint))
                 canvas.drawText(glyph, x, y + baselineOffset, textPaint)
                 if ((attributes and 4) != 0) {
                     linePaint.color = foreground
@@ -142,6 +147,8 @@ class TerminalScreenView(context: Context) : View(context) {
             val y = top + cursorRow * lineHeight
             val offset = 7 + (cursorRow * columns + cursorColumn) * 5
             val codepoint = screen[offset]
+            val cursorGlyph = glyphs.getOrNull(cursorRow * columns + cursorColumn)?.takeIf { it.isNotEmpty() }
+                ?: if (codepoint > 0 && Character.isValidCodePoint(codepoint)) String(Character.toChars(codepoint)) else ""
             val cursorBackground = screen[offset + 2]
             val attributes = screen[offset + 3]
             fillPaint.color = 0xFF61AFEF.toInt()
@@ -152,7 +159,7 @@ class TerminalScreenView(context: Context) : View(context) {
                 else -> canvas.drawRect(x, y, x + max(1f, density * 2f),
                     y + lineHeight, fillPaint)
             }
-            if (cursorShape == 1 && codepoint > 32 && Character.isValidCodePoint(codepoint)) {
+            if (cursorShape == 1 && cursorGlyph.isNotEmpty() && cursorGlyph != " ") {
                 val bold = (attributes and 1) != 0
                 val italic = (attributes and 2) != 0
                 val style = when {
@@ -163,7 +170,7 @@ class TerminalScreenView(context: Context) : View(context) {
                 }
                 textPaint.typeface = Typeface.create(Typeface.MONOSPACE, style)
                 textPaint.color = cursorBackground
-                canvas.drawText(String(Character.toChars(codepoint)), x,
+                canvas.drawText(cursorGlyph, x,
                     y + baselineOffset, textPaint)
             }
         }

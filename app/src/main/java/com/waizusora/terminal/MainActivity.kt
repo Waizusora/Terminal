@@ -422,7 +422,10 @@ class MainActivity : Activity() {
 
     private fun renderActiveSession() {
         val session = sessions.firstOrNull { it.id == activeSessionId }
-        outputView.setCells(session?.emulator?.cells() ?: IntArray(0))
+        outputView.setCells(
+            session?.emulator?.cells() ?: IntArray(0),
+            session?.emulator?.glyphs() ?: emptyArray()
+        )
         if (::scrollbackPanel.isInitialized && scrollbackPanel.visibility == View.VISIBLE) {
             scrollbackPanel.setTranscript(session?.emulator?.scrollback().orEmpty(), keepAtBottom = true)
         }
@@ -627,6 +630,7 @@ object NativeBridge {
     external fun nativeScreenFeed(handle: Long, data: ByteArray): Int
     external fun nativeScreenSnapshot(handle: Long): String
     external fun nativeScreenCells(handle: Long): IntArray
+    external fun nativeScreenGlyphs(handle: Long): Array<String>
     external fun nativeScreenScrollback(handle: Long, maxLines: Int): String
     external fun nativeScreenResize(handle: Long, rows: Int, columns: Int)
     external fun nativeScreenDestroy(handle: Long)
