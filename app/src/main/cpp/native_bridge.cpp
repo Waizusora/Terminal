@@ -492,10 +492,10 @@ Java_com_waizusora_terminal_NativeBridge_nativeScreenScrollback(
                     append_utf8(output, cp);
                 }
             }
-            if (rowIndex + 1 < state->scrollback.size()) output.push_back('\\n');
+            if (rowIndex + 1 < state->scrollback.size()) output.push_back('\n');
         }
     }
-    const std::vector<jchar> utf16 = utf8_to_utf16(output);
+    const std::vector<jchar> utf16 = utf8_to_utf16<jchar>(output);
     return env->NewString(utf16.data(), static_cast<jsize>(utf16.size()));
 }
 
