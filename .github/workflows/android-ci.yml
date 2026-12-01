@@ -138,7 +138,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          c++ -std=c++20 -Wall -Wextra -Werror -pedantic -I app/src/main/cpp/third_party/libvterm/include app/src/main/cpp/tests/terminal_scrollback_test.cpp -o "$RUNNER_TEMP/terminal-scrollback-test"
+          c++ -std=c++20 -Wall -Wextra -Werror -pedantic -I app/src/main/cpp -I app/src/main/cpp/third_party/libvterm/include app/src/main/cpp/tests/terminal_scrollback_test.cpp -o "$RUNNER_TEMP/terminal-scrollback-test"
           "$RUNNER_TEMP/terminal-scrollback-test"
 
       - name: Run unit tests, lint and build APKs

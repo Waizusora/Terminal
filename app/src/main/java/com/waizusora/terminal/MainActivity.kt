@@ -57,6 +57,7 @@ class MainActivity : Activity() {
     private lateinit var commandRouter: TerminalCommandRouter
     private lateinit var drawer: SessionDrawerView
     private lateinit var outputView: TerminalScreenView
+    private lateinit var scrollbackPanel: TerminalScrollbackPanel
     private lateinit var commandInput: EditText
     private lateinit var scrim: View
     private var drawerOpen = false
@@ -161,11 +162,32 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(OneDark.background)
         }
+        val terminalPane = FrameLayout(this)
         outputView = TerminalScreenView(this).apply {
             setPadding(dp(10), dp(8), dp(10), dp(8))
             onGridChanged = { rows, columns -> resizeActiveSession(rows, columns) }
+            var swipeStartY = 0f
+            setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> swipeStartY = event.y
+                    MotionEvent.ACTION_UP -> {
+                        if (event.y - swipeStartY > dp(64)) showScrollback()
+                    }
+                }
+                true
+            }
         }
-        content.addView(outputView, LinearLayout.LayoutParams(
+        terminalPane.addView(outputView, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        scrollbackPanel = TerminalScrollbackPanel(this).apply {
+            visibility = View.GONE
+            onClose = { visibility = View.GONE }
+        }
+        terminalPane.addView(scrollbackPanel, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        content.addView(terminalPane, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         commandInput = EditText(this).apply {
@@ -401,6 +423,16 @@ class MainActivity : Activity() {
     private fun renderActiveSession() {
         val session = sessions.firstOrNull { it.id == activeSessionId }
         outputView.setCells(session?.emulator?.cells() ?: IntArray(0))
+        if (::scrollbackPanel.isInitialized && scrollbackPanel.visibility == View.VISIBLE) {
+            scrollbackPanel.setTranscript(session?.emulator?.scrollback(), keepAtBottom = true)
+        }
+    }
+
+    private fun showScrollback() {
+        val session = sessions.firstOrNull { it.id == activeSessionId } ?: return
+        scrollbackPanel.setTranscript(session.emulator.scrollback(), keepAtBottom = true)
+        scrollbackPanel.visibility = View.VISIBLE
+        scrollbackPanel.bringToFront()
     }
 
     private fun resizeActiveSession() {
