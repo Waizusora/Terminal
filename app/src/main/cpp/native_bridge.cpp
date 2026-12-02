@@ -418,7 +418,9 @@ Java_com_waizusora_terminal_NativeBridge_nativeScreenCells(
                         (cell.attrs.underline ? 4 : 0) | (cell.attrs.strike ? 8 : 0) |
                         (cell.attrs.reverse ? 16 : 0) | (cell.attrs.conceal ? 32 : 0) |
                         ((static_cast<jint>(cell.attrs.underline) & 0x3) << 6) |
-                        (cell.attrs.blink ? (1 << 8) : 0);
+                        (cell.attrs.blink ? (1 << 8) : 0) |
+                        (cell.attrs.small ? (1 << 9) : 0) |
+                        ((static_cast<jint>(cell.attrs.baseline) & 0x3) << 10);
                     width = cell.width;
                 }
                 if (attrs & 16) std::swap(fg, bg);

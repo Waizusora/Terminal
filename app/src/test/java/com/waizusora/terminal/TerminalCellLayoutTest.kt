@@ -24,6 +24,17 @@ class TerminalCellLayoutTest {
     }
 
     @Test
+    fun decodesSmallTextAndBaselineAttributesIndependently() {
+        assertFalse(TerminalCellLayout.isSmall(0))
+        assertTrue(TerminalCellLayout.isSmall(1 shl 9))
+        assertEquals(0, TerminalCellLayout.baseline(0))
+        assertEquals(1, TerminalCellLayout.baseline(1 shl 10))
+        assertEquals(2, TerminalCellLayout.baseline(2 shl 10))
+        assertEquals(3, TerminalCellLayout.baseline(3 shl 10))
+        assertEquals(2, TerminalCellLayout.baseline((1 shl 9) or (2 shl 10)))
+    }
+
+    @Test
     fun decodesAllLibvtermUnderlineStylesWithoutChangingOtherFlags() {
         assertEquals(0, TerminalCellLayout.underlineStyle(0))
         assertEquals(1, TerminalCellLayout.underlineStyle(4 or (1 shl 6)))

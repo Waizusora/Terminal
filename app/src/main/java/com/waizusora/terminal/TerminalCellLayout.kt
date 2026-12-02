@@ -17,4 +17,8 @@ internal object TerminalCellLayout {
 
     /** SGR blink is packed into bit 8 of the native cell attributes. */
     fun isBlinking(attributes: Int): Boolean = (attributes and (1 shl 8)) != 0
+
+    /** Small-text and baseline attributes use bits 9 and 10-11. */
+    fun isSmall(attributes: Int): Boolean = (attributes and (1 shl 9)) != 0
+    fun baseline(attributes: Int): Int = (attributes ushr 10) and 0x3
 }

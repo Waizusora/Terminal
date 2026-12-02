@@ -120,6 +120,13 @@ class TerminalScreenView(context: Context) : View(context) {
                 val textVisible = !TerminalCellLayout.isBlinking(attributes) || cursorBlinkOn
                 if (!textVisible) continue
                 textPaint.color = foreground
+                val cellTextSize = savedSize * if (TerminalCellLayout.isSmall(attributes)) 0.75f else 1f
+                textPaint.textSize = cellTextSize
+                val cellBaseline = y + baselineOffset + when (TerminalCellLayout.baseline(attributes)) {
+                    1 -> -lineHeight * 0.18f
+                    2 -> lineHeight * 0.18f
+                    else -> 0f
+                }
                 val bold = (attributes and 1) != 0
                 val italic = (attributes and 2) != 0
                 val style = when {
@@ -129,7 +136,8 @@ class TerminalScreenView(context: Context) : View(context) {
                     else -> Typeface.NORMAL
                 }
                 textPaint.typeface = Typeface.create(Typeface.MONOSPACE, style)
-                canvas.drawText(glyph, x, y + baselineOffset, textPaint)
+                canvas.drawText(glyph, x, cellBaseline, textPaint)
+                textPaint.textSize = savedSize
                 val underlineStyle = TerminalCellLayout.underlineStyle(attributes)
                 if (underlineStyle != 0) {
                     linePaint.color = foreground
