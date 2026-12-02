@@ -11,4 +11,7 @@ internal object TerminalCellLayout {
 
     fun isWideContinuation(codepoint: Int): Boolean =
         codepoint == WIDE_CONTINUATION_CODEPOINT
+
+    /** Underline enum is packed into bits 6-7 of the native cell attributes. */
+    fun underlineStyle(attributes: Int): Int = (attributes ushr 6) and 0x3
 }

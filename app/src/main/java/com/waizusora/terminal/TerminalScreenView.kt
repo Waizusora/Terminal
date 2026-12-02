@@ -3,6 +3,7 @@ package com.waizusora.terminal
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.view.View
 import kotlin.math.max
@@ -127,10 +128,36 @@ class TerminalScreenView(context: Context) : View(context) {
                 }
                 textPaint.typeface = Typeface.create(Typeface.MONOSPACE, style)
                 canvas.drawText(glyph, x, y + baselineOffset, textPaint)
-                if ((attributes and 4) != 0) {
+                val underlineStyle = TerminalCellLayout.underlineStyle(attributes)
+                if (underlineStyle != 0) {
                     linePaint.color = foreground
-                    canvas.drawLine(x, y + lineHeight - max(1f, density), x + cellWidth * max(1, width),
-                        y + lineHeight - max(1f, density), linePaint)
+                    val underlineY = y + lineHeight - max(1f, density)
+                    val underlineEnd = x + cellWidth * max(1, width)
+                    when (underlineStyle) {
+                        2 -> {
+                            canvas.drawLine(x, underlineY - max(2f, density * 2f),
+                                underlineEnd, underlineY - max(2f, density * 2f), linePaint)
+                            canvas.drawLine(x, underlineY, underlineEnd, underlineY, linePaint)
+                        }
+                        3 -> {
+                            val wave = Path().apply {
+                                moveTo(x, underlineY)
+                                val step = max(2f, density * 3f)
+                                var px = x
+                                var up = true
+                                while (px < underlineEnd) {
+                                    val next = minOf(px + step, underlineEnd)
+                                    lineTo((px + next) / 2f,
+                                        underlineY + if (up) -step / 2f else step / 2f)
+                                    lineTo(next, underlineY)
+                                    px = next
+                                    up = !up
+                                }
+                            }
+                            canvas.drawPath(wave, linePaint)
+                        }
+                        else -> canvas.drawLine(x, underlineY, underlineEnd, underlineY, linePaint)
+                    }
                 }
                 if ((attributes and 8) != 0) {
                     linePaint.color = foreground
