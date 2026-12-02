@@ -151,11 +151,15 @@ class TerminalScreenView(context: Context) : View(context) {
                 ?: if (codepoint > 0 && Character.isValidCodePoint(codepoint)) String(Character.toChars(codepoint)) else ""
             val cursorBackground = screen[offset + 2]
             val attributes = screen[offset + 3]
+            // A block/underline cursor must cover the full display width of a
+            // double-width character, while never extending beyond the row.
+            val cursorCellWidth = screen[offset + 4].coerceIn(1, 2)
+            val cursorWidth = cellWidth * minOf(cursorCellWidth, columns - cursorColumn)
             fillPaint.color = 0xFF61AFEF.toInt()
             when (cursorShape) {
-                1 -> canvas.drawRect(x, y, x + cellWidth, y + lineHeight, fillPaint)
+                1 -> canvas.drawRect(x, y, x + cursorWidth, y + lineHeight, fillPaint)
                 2 -> canvas.drawRect(x, y + lineHeight - max(1f, density * 2f),
-                    x + cellWidth, y + lineHeight, fillPaint)
+                    x + cursorWidth, y + lineHeight, fillPaint)
                 else -> canvas.drawRect(x, y, x + max(1f, density * 2f),
                     y + lineHeight, fillPaint)
             }
