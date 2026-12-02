@@ -35,6 +35,14 @@ class TerminalCellLayoutTest {
     }
 
     @Test
+    fun decodesDoubleWidthLineFlagWithoutConfusingTextAttributes() {
+        assertFalse(TerminalCellLayout.isDoubleWidthLine(0))
+        assertTrue(TerminalCellLayout.isDoubleWidthLine(1 shl 12))
+        assertTrue(TerminalCellLayout.isDoubleWidthLine((1 shl 12) or 1 or (3 shl 6)))
+        assertFalse(TerminalCellLayout.isDoubleWidthLine(1 or 2 or 4 or 8 or 16 or 32 or (3 shl 6) or (1 shl 9)))
+    }
+
+    @Test
     fun decodesAllLibvtermUnderlineStylesWithoutChangingOtherFlags() {
         assertEquals(0, TerminalCellLayout.underlineStyle(0))
         assertEquals(1, TerminalCellLayout.underlineStyle(4 or (1 shl 6)))

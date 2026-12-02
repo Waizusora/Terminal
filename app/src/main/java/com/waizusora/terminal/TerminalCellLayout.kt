@@ -21,4 +21,7 @@ internal object TerminalCellLayout {
     /** Small-text and baseline attributes use bits 9 and 10-11. */
     fun isSmall(attributes: Int): Boolean = (attributes and (1 shl 9)) != 0
     fun baseline(attributes: Int): Int = (attributes ushr 10) and 0x3
+
+    /** DEC double-width line mode is packed into bit 12. */
+    fun isDoubleWidthLine(attributes: Int): Boolean = (attributes and (1 shl 12)) != 0
 }

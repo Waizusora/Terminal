@@ -175,6 +175,7 @@ class TerminalScreenView(context: Context) : View(context) {
                         y + lineHeight * 0.55f, linePaint)
                 }
             }
+            canvas.restore()
         }
 
         val cursorRow = screen[2]
@@ -184,7 +185,10 @@ class TerminalScreenView(context: Context) : View(context) {
         val cursorBlink = screen[6] != 0
         if (cursorVisible && (!cursorBlink || cursorBlinkOn) &&
             cursorRow in 0 until rows && cursorColumn in 0 until columns) {
-            val x = left + cursorColumn * cellWidth
+            val cursorRowOffset = 7 + (cursorRow * columns) * 5
+            val cursorDoubleWidth = TerminalCellLayout.isDoubleWidthLine(screen[cursorRowOffset + 3])
+            val cursorScale = if (cursorDoubleWidth) 2f else 1f
+            val x = left + cursorColumn * cellWidth * cursorScale
             val y = top + cursorRow * lineHeight
             val offset = 7 + (cursorRow * columns + cursorColumn) * 5
             val codepoint = screen[offset]
@@ -195,7 +199,7 @@ class TerminalScreenView(context: Context) : View(context) {
             // A block/underline cursor must cover the full display width of a
             // double-width character, while never extending beyond the row.
             val cursorCellWidth = screen[offset + 4].coerceIn(1, 2)
-            val cursorWidth = cellWidth * minOf(cursorCellWidth, columns - cursorColumn)
+            val cursorWidth = cellWidth * minOf(cursorCellWidth, columns - cursorColumn) * cursorScale
             fillPaint.color = 0xFF61AFEF.toInt()
             when (cursorShape) {
                 1 -> canvas.drawRect(x, y, x + cursorWidth, y + lineHeight, fillPaint)

@@ -420,7 +420,8 @@ Java_com_waizusora_terminal_NativeBridge_nativeScreenCells(
                         ((static_cast<jint>(cell.attrs.underline) & 0x3) << 6) |
                         (cell.attrs.blink ? (1 << 8) : 0) |
                         (cell.attrs.small ? (1 << 9) : 0) |
-                        ((static_cast<jint>(cell.attrs.baseline) & 0x3) << 10);
+                        ((static_cast<jint>(cell.attrs.baseline) & 0x3) << 10) |
+                        (cell.attrs.dwl ? (1 << 12) : 0);
                     width = cell.width;
                 }
                 if (attrs & 16) std::swap(fg, bg);
