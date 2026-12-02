@@ -16,6 +16,14 @@ class TerminalCellLayoutTest {
     }
 
     @Test
+    fun decodesBlinkFlagIndependentlyOfUnderlineAndStyleFlags() {
+        assertFalse(TerminalCellLayout.isBlinking(0))
+        assertTrue(TerminalCellLayout.isBlinking(1 shl 8))
+        assertTrue(TerminalCellLayout.isBlinking((1 shl 8) or 1 or (3 shl 6)))
+        assertFalse(TerminalCellLayout.isBlinking(1 or 2 or 4 or 8 or 16 or 32 or (3 shl 6)))
+    }
+
+    @Test
     fun decodesAllLibvtermUnderlineStylesWithoutChangingOtherFlags() {
         assertEquals(0, TerminalCellLayout.underlineStyle(0))
         assertEquals(1, TerminalCellLayout.underlineStyle(4 or (1 shl 6)))

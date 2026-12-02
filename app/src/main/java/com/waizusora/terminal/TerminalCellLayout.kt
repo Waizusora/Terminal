@@ -14,4 +14,7 @@ internal object TerminalCellLayout {
 
     /** Underline enum is packed into bits 6-7 of the native cell attributes. */
     fun underlineStyle(attributes: Int): Int = (attributes ushr 6) and 0x3
+
+    /** SGR blink is packed into bit 8 of the native cell attributes. */
+    fun isBlinking(attributes: Int): Boolean = (attributes and (1 shl 8)) != 0
 }

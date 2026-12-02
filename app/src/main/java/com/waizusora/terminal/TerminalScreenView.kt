@@ -117,6 +117,8 @@ class TerminalScreenView(context: Context) : View(context) {
                 fillPaint.color = background
                 canvas.drawRect(x, y, x + cellWidth * max(1, width), y + lineHeight, fillPaint)
                 if (glyph.isEmpty() || glyph == " ") continue
+                val textVisible = !TerminalCellLayout.isBlinking(attributes) || cursorBlinkOn
+                if (!textVisible) continue
                 textPaint.color = foreground
                 val bold = (attributes and 1) != 0
                 val italic = (attributes and 2) != 0
