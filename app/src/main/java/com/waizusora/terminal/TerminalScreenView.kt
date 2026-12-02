@@ -98,6 +98,10 @@ class TerminalScreenView(context: Context) : View(context) {
 
         for (row in 0 until rows) {
             val y = top + row * lineHeight
+            val firstCellOffset = 7 + (row * columns) * 5
+            val doubleWidthLine = TerminalCellLayout.isDoubleWidthLine(screen[firstCellOffset + 3])
+            canvas.save()
+            if (doubleWidthLine) canvas.scale(2f, 1f, left, y)
             for (column in 0 until columns) {
                 val offset = 7 + (row * columns + column) * 5
                 val codepoint = screen[offset]
