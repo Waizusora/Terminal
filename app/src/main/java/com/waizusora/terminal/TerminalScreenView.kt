@@ -100,6 +100,10 @@ class TerminalScreenView(context: Context) : View(context) {
             for (column in 0 until columns) {
                 val offset = 7 + (row * columns + column) * 5
                 val codepoint = screen[offset]
+                // The leading cell already paints the full two-column
+                // background. Do not repaint the continuation with stale
+                // attributes retained by libvterm's continuation cell.
+                if (TerminalCellLayout.isWideContinuation(codepoint)) continue
                 val cellIndex = row * columns + column
                 val glyph = glyphs.getOrNull(cellIndex)?.takeIf { it.isNotEmpty() }
                     ?: if (codepoint > 0 && Character.isValidCodePoint(codepoint)) String(Character.toChars(codepoint)) else ""
