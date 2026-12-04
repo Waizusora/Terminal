@@ -43,6 +43,21 @@ class TerminalCellLayoutTest {
     }
 
     @Test
+    fun decodesDoubleHeightTopAndBottomModesIndependently() {
+        assertEquals(0, TerminalCellLayout.doubleHeightMode(0))
+        assertTrue(TerminalCellLayout.isDoubleHeightTop(1 shl 13))
+        assertFalse(TerminalCellLayout.isDoubleHeightBottom(1 shl 13))
+        assertTrue(TerminalCellLayout.isDoubleHeightBottom(2 shl 13))
+        assertFalse(TerminalCellLayout.isDoubleHeightTop(2 shl 13))
+        assertEquals(3, TerminalCellLayout.doubleHeightMode(3 shl 13))
+        val combined = (1 shl 12) or (2 shl 13) or (1 shl 8) or (1 shl 9)
+        assertTrue(TerminalCellLayout.isDoubleWidthLine(combined))
+        assertTrue(TerminalCellLayout.isDoubleHeightBottom(combined))
+        assertTrue(TerminalCellLayout.isBlinking(combined))
+        assertTrue(TerminalCellLayout.isSmall(combined))
+    }
+
+    @Test
     fun decodesAllLibvtermUnderlineStylesWithoutChangingOtherFlags() {
         assertEquals(0, TerminalCellLayout.underlineStyle(0))
         assertEquals(1, TerminalCellLayout.underlineStyle(4 or (1 shl 6)))
