@@ -24,4 +24,9 @@ internal object TerminalCellLayout {
 
     /** DEC double-width line mode is packed into bit 12. */
     fun isDoubleWidthLine(attributes: Int): Boolean = (attributes and (1 shl 12)) != 0
+
+    /** DEC double-height mode is packed into bits 13-14: 1=top, 2=bottom. */
+    fun doubleHeightMode(attributes: Int): Int = (attributes ushr 13) and 0x3
+    fun isDoubleHeightTop(attributes: Int): Boolean = doubleHeightMode(attributes) == 1
+    fun isDoubleHeightBottom(attributes: Int): Boolean = doubleHeightMode(attributes) == 2
 }
