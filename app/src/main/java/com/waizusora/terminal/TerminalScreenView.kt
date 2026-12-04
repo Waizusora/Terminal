@@ -199,20 +199,28 @@ class TerminalScreenView(context: Context) : View(context) {
         if (cursorVisible && (!cursorBlink || cursorBlinkOn) &&
             cursorRow in 0 until rows && cursorColumn in 0 until columns) {
             val cursorRowOffset = 7 + (cursorRow * columns) * 5
-            val cursorDoubleWidth = TerminalCellLayout.isDoubleWidthLine(screen[cursorRowOffset + 3])
-            val cursorScale = if (cursorDoubleWidth) 2f else 1f
-            val x = left + cursorColumn * cellWidth * cursorScale
+            val cursorLineAttributes = screen[cursorRowOffset + 3]
+            val cursorDoubleWidth = TerminalCellLayout.isDoubleWidthLine(cursorLineAttributes)
+            val cursorDoubleHeightTop = TerminalCellLayout.isDoubleHeightTop(cursorLineAttributes)
+            val cursorDoubleHeightBottom = TerminalCellLayout.isDoubleHeightBottom(cursorLineAttributes)
+            val x = left + cursorColumn * cellWidth
             val y = top + cursorRow * lineHeight
+            val displayWidth = columns * cellWidth * if (cursorDoubleWidth) 2f else 1f
+            canvas.save()
+            canvas.clipRect(left, y, left + displayWidth, y + lineHeight)
+            if (cursorDoubleWidth) canvas.scale(2f, 1f, left, y)
+            if (cursorDoubleHeightTop) canvas.scale(1f, 2f, left, y)
+            if (cursorDoubleHeightBottom) canvas.scale(1f, 2f, left, y + lineHeight)
+
             val offset = 7 + (cursorRow * columns + cursorColumn) * 5
             val codepoint = screen[offset]
             val cursorGlyph = glyphs.getOrNull(cursorRow * columns + cursorColumn)?.takeIf { it.isNotEmpty() }
                 ?: if (codepoint > 0 && Character.isValidCodePoint(codepoint)) String(Character.toChars(codepoint)) else ""
             val cursorBackground = screen[offset + 2]
             val attributes = screen[offset + 3]
-            // A block/underline cursor must cover the full display width of a
-            // double-width character, while never extending beyond the row.
+            // Apply the same row transform and clipping as the glyph renderer.
             val cursorCellWidth = screen[offset + 4].coerceIn(1, 2)
-            val cursorWidth = cellWidth * minOf(cursorCellWidth, columns - cursorColumn) * cursorScale
+            val cursorWidth = cellWidth * minOf(cursorCellWidth, columns - cursorColumn)
             fillPaint.color = 0xFF61AFEF.toInt()
             when (cursorShape) {
                 1 -> canvas.drawRect(x, y, x + cursorWidth, y + lineHeight, fillPaint)
@@ -232,9 +240,9 @@ class TerminalScreenView(context: Context) : View(context) {
                 }
                 textPaint.typeface = Typeface.create(Typeface.MONOSPACE, style)
                 textPaint.color = cursorBackground
-                canvas.drawText(cursorGlyph, x,
-                    y + baselineOffset, textPaint)
+                canvas.drawText(cursorGlyph, x, y + baselineOffset, textPaint)
             }
+            canvas.restore()
         }
         textPaint.typeface = savedTypeface
         textPaint.textSize = savedSize
