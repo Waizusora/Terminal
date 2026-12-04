@@ -99,9 +99,18 @@ class TerminalScreenView(context: Context) : View(context) {
         for (row in 0 until rows) {
             val y = top + row * lineHeight
             val firstCellOffset = 7 + (row * columns) * 5
-            val doubleWidthLine = TerminalCellLayout.isDoubleWidthLine(screen[firstCellOffset + 3])
+            val lineAttributes = screen[firstCellOffset + 3]
+            val doubleWidthLine = TerminalCellLayout.isDoubleWidthLine(lineAttributes)
+            val doubleHeightTop = TerminalCellLayout.isDoubleHeightTop(lineAttributes)
+            val doubleHeightBottom = TerminalCellLayout.isDoubleHeightBottom(lineAttributes)
             canvas.save()
+            // DEC double-height rows occupy their own cell row. Clip the
+            // transformed glyphs so they cannot paint into adjacent rows.
+            val displayWidth = columns * cellWidth * if (doubleWidthLine) 2f else 1f
+            canvas.clipRect(left, y, left + displayWidth, y + lineHeight)
             if (doubleWidthLine) canvas.scale(2f, 1f, left, y)
+            if (doubleHeightTop) canvas.scale(1f, 2f, left, y)
+            if (doubleHeightBottom) canvas.scale(1f, 2f, left, y + lineHeight)
             for (column in 0 until columns) {
                 val offset = 7 + (row * columns + column) * 5
                 val codepoint = screen[offset]
