@@ -3,6 +3,16 @@
 #include <cassert>
 #include <cstdio>
 
+namespace
+{
+VTermScreenCellAttrs attrs_with_dhl(unsigned char mode)
+{
+    VTermScreenCellAttrs attrs{};
+    attrs.dhl = mode;
+    return attrs;
+}
+} // namespace
+
 int main()
 {
     VTermScreenCellAttrs attrs{};
@@ -36,8 +46,8 @@ int main()
     assert(terminal_pack_cell_attributes(attrs) == expected);
 
     // The two DECDHL modes must remain independently recoverable.
-    const int top = terminal_pack_cell_attributes(VTermScreenCellAttrs{.dhl = 1});
-    const int bottom = terminal_pack_cell_attributes(VTermScreenCellAttrs{.dhl = 2});
+    const int top = terminal_pack_cell_attributes(attrs_with_dhl(1));
+    const int bottom = terminal_pack_cell_attributes(attrs_with_dhl(2));
     assert(((top >> 13) & 0x3) == 1);
     assert(((bottom >> 13) & 0x3) == 2);
 
