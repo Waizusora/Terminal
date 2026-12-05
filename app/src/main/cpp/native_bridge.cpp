@@ -23,6 +23,7 @@
 #include "terminal_scrollback.hpp"
 #include "terminal_unicode.hpp"
 #include "terminal_vterm_properties.h"
+#include "terminal_cell_attributes.hpp"
 
 namespace {
 std::mutex child_mutex;
@@ -414,15 +415,7 @@ Java_com_waizusora_terminal_NativeBridge_nativeScreenCells(
                 if (exists) {
                     fg = color_to_argb(state->screen, cell.fg);
                     bg = color_to_argb(state->screen, cell.bg);
-                    attrs = (cell.attrs.bold ? 1 : 0) | (cell.attrs.italic ? 2 : 0) |
-                        (cell.attrs.underline ? 4 : 0) | (cell.attrs.strike ? 8 : 0) |
-                        (cell.attrs.reverse ? 16 : 0) | (cell.attrs.conceal ? 32 : 0) |
-                        ((static_cast<jint>(cell.attrs.underline) & 0x3) << 6) |
-                        (cell.attrs.blink ? (1 << 8) : 0) |
-                        (cell.attrs.small ? (1 << 9) : 0) |
-                        ((static_cast<jint>(cell.attrs.baseline) & 0x3) << 10) |
-                        (cell.attrs.dwl ? (1 << 12) : 0) |
-                        ((static_cast<jint>(cell.attrs.dhl) & 0x3) << 13);
+                    attrs = terminal_pack_cell_attributes(cell.attrs);
                     width = cell.width;
                 }
                 if (attrs & 16) std::swap(fg, bg);
